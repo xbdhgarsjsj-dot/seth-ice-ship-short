@@ -231,18 +231,18 @@ export function sethPoseLocal(F: number): CharPose3D {
   if (sh.id === "S18_brush_bura" || sh.id === "S19_cu_smile") {
     const bk = ramp(f, 1094, 1122);
     const hx = sh.id === "S18_brush_bura" ? 9.85 : 10.45;
-    const hz = sh.id === "S18_brush_bura" ? -1.66 : -0.55;
+    const hz = sh.id === "S18_brush_bura" ? -1.48 : -0.55;
     const turn = sh.id === "S18_brush_bura" ? 0.0 : -0.15;
     if (sh.id === "S18_brush_bura") {
       return {
-        hips: [hx, fy + 0.82, hz],
+        hips: [hx, fy + 0.72, hz],
         turn,
-        lean: [0.40, 0],
+        lean: [0.36, 0],
         breath: br,
         ...stanceFeet(hx, fy, hz, turn, 0.16),
-        // turn=0 means Seth's right is -X and left is +X -> uncrossed wide sweeping hands starting flush at outer crystal edge!
-        handR: [9.85 - 0.315 - bk * 0.38, fy + 0.66, -1.04],
-        handL: [9.85 + 0.315 + bk * 0.38, fy + 0.66, -1.04],
+        // Hands graze top/outer crystal surface (heroNugget top = fy+0.90) & sweep golden covers apart!
+        handR: [9.85 - 0.14 - bk * 0.38, fy + 0.935, -1.04],
+        handL: [9.85 + 0.14 + bk * 0.38, fy + 0.935, -1.04],
         face: { mood: "focus", blink: blk },
       };
     }
@@ -360,7 +360,7 @@ export function activeCast3D(F: number): ActiveChar3D[] {
     add(SETH, sethPoseLocal(f));
   } else if (sh.id === "S09_aadmi_shock") {
     // Aadmi touches cold ice cube -> 4f crouch -> electric jolt leap!
-    const hx = 0.78, hz = -0.35, turn = -1.25;
+    const hx = 0.66, hz = -0.35, turn = -1.25;
     const rc = reactCurve(f, 518);
     const jumpY = rc.pop * Math.max(0, Math.sin(clamp((f - 518) / 14) * Math.PI)) * 0.38;
     add(AADMI, {
@@ -370,7 +370,7 @@ export function activeCast3D(F: number): ActiveChar3D[] {
       breath: br,
       headYaw: 0.65,
       ...stanceFeet(hx, fy + jumpY, hz, turn, 0.14),
-      handR: f < 518 ? [0.415, fy + 0.72, -0.35] : charLocal(hx, hz, turn, 0.32, fy + 1.48 + jumpY, 0.22),
+      handR: f < 518 ? [0.415, fy + 0.84, -0.35] : charLocal(hx, hz, turn, 0.32, fy + 1.48 + jumpY, 0.22),
       handL: charLocal(hx, hz, turn, -0.28, fy + 1.24 + jumpY, 0.24),
       face: { mood: f >= 518 ? "shock" : "taunt", blink: blk, mouthOpen: f >= 518 ? 0.92 : 0.25 },
     });

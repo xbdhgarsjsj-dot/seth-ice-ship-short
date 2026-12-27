@@ -376,7 +376,7 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   g5.add(shipDock.group);
   ships.push(shipDock);
   const dockSawMound = new THREE.Mesh(new THREE.SphereGeometry(0.95, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), mSawDust);
-  dockSawMound.position.set(-19.35, 1.22, 0.65); dockSawMound.scale.set(1.2, 0.55, 1.0);
+  dockSawMound.position.set(-19.65, 1.22, 1.15); dockSawMound.scale.set(1.05, 0.50, 0.90);
   const loadingIce = buildIceBlock(0.95, 0.85, 0.90, 91);
   loadingIce.group.position.set(-17.85, 1.35, -3.2);
   g5.add(dockSawMound, loadingIce.group);
