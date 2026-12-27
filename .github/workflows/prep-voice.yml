@@ -1,0 +1,101 @@
+name: Step 0-1 Voice Prep (1.30x) & Baseline Checks
+
+on:
+  workflow_dispatch:
+
+jobs:
+  prep-and-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Node deps (exact pinned versions)
+        run: npm install --legacy-peer-deps
+      - name: Fetch Poly Haven CC0 assets
+        run: npm run fetch-assets
+      - name: Baseline typecheck & pirate_ship check
+        run: |
+          npm run typecheck
+          npm run check
+      - name: Install ffmpeg + Python audio libs + faster-whisper
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          python3 -m pip install --quiet numpy scipy soundfile faster-whisper
+      - name: Prep 1.0x trimmed + 1.30x WSOLA voice_hi.wav & Whisper medium word clock
+        run: |
+          mkdir -p audio_out
+          python3 audio/voice_prep.py audio_in/voice_hi_raw.mp3 \
+            --out audio_out/voice_hi.wav \
+            --lang hi \
+            --text audio_in/voice_hi.txt \
+            --speed 1.30 \
+            --cut 0.22 \
+            --hold 0.16 \
+            --hold-long 0.30 \
+            --fps 30.0 \
+            --model medium \
+            --words-out audio_out/words_hi_prompt.json
+          ffmpeg -hide_banner -i audio_out/voice_hi.wav -af ebur128=peak=true -f null - 2>&1 | tail -n 14
+
+          python3 - <<'PY'
+          import json, subprocess, sys
+          import numpy as np
+          from scipy import signal
+          from faster_whisper import WhisperModel
+          sys.path.insert(0, "audio")
+          from voice_prep import trim_pauses, lufs_mono, SR
+          from loudness import read_audio, write_wav
+
+          x, _ = read_audio("audio_in/voice_hi_raw.mp3", SR)
+          x = x.mean(axis=0)
+          l0 = lufs_mono(x)
+          x = x * (10 ** ((-18 - l0) / 20))
+          fit, _ = trim_pauses(x, -38.0, 0.22, 0.16, 0.30)
+          write_wav("audio_out/fit_1x.wav", np.clip(fit, -1, 1)[None, :], SR, bits=24)
+
+          y13, _ = read_audio("audio_out/voice_hi.wav", SR)
+          y13 = y13.mean(axis=0)
+          print(f"1x fit={len(fit)/SR:.3f}s | 1.30x voice_hi={len(y13)/SR:.3f}s | ratio={len(fit)/max(1,len(y13)):.4f}")
+
+          model = WhisperModel("medium", device="cpu", compute_type="int8")
+
+          # Transcribe 1.0x trimmed audio with medium model (cleanest Hindi recognition) then divide timestamps by 1.30
+          a16 = signal.resample_poly(fit.astype(np.float32), 1, 3)
+          segs, _ = model.transcribe(
+              a16, language="hi", word_timestamps=True,
+              initial_prompt=None, condition_on_previous_text=False, vad_filter=False,
+          )
+          w_1x = [
+              {"w": w.word.strip(), "a": round(float(w.start) / 1.30, 3), "b": round(float(w.end) / 1.30, 3)}
+              for s in segs for w in s.words if w.word.strip()
+          ]
+          with open("audio_out/words_hi_from1x.json", "w", encoding="utf-8") as fh:
+              json.dump(w_1x, fh, indent=0, ensure_ascii=False)
+
+          # Also transcribe 1.30x audio directly without prompt as cross-check
+          b16 = signal.resample_poly(y13.astype(np.float32), 1, 3)
+          segs2, _ = model.transcribe(
+              b16, language="hi", word_timestamps=True,
+              initial_prompt=None, condition_on_previous_text=False, vad_filter=False,
+          )
+          w_13 = [
+              {"w": w.word.strip(), "a": round(float(w.start), 3), "b": round(float(w.end), 3)}
+              for s in segs2 for w in s.words if w.word.strip()
+          ]
+          with open("audio_out/words_hi_13x_noprompt.json", "w", encoding="utf-8") as fh:
+              json.dump(w_13, fh, indent=0, ensure_ascii=False)
+
+          print(f"from1x: {len(w_1x)}w, last={w_1x[-1] if w_1x else None}")
+          print(f"direct13x: {len(w_13)}w, last={w_13[-1] if w_13 else None}")
+          PY
+          rm -f audio_out/fit_1x.wav
+          git clone --depth 1 --filter=blob:none --no-checkout https://github.com/rajneeshchaurasiya111-jpg/audio-file.git /tmp/audio-file
+          git -C /tmp/audio-file ls-tree -r --name-only HEAD assets/audio/Meta-open-sound assets/audio/sfx-kit assets/audio/SoundMonster > audio_out/audio_catalog.txt
+          wc -l audio_out/audio_catalog.txt
+          rm -rf /tmp/audio-file
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-prep-out
+          path: audio_out/

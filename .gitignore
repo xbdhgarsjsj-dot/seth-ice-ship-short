@@ -1,0 +1,7 @@
+node_modules/
+public/
+out/
+qa_*/
+final_out/
+tmp_*/
+*.log
