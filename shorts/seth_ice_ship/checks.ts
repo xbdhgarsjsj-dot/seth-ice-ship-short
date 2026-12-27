@@ -59,7 +59,7 @@ const cam = checkCamera({
   frames: FRAMES,
   height: HEIGHT,
   cuts: CUTS,
-  limits: { maxCuts: 34, maxStillPct: 8, maxFov: 112, maxRoll: 18 },
+  limits: { maxCuts: 34, jumpMetres: 0.55, jumpDegrees: 8, maxStillPct: 8, maxFov: 112, maxRoll: 18 },
   shot: (F) => {
     const f = Math.max(0, Math.min(FRAMES - 1, Math.floor(F)));
     const sh = shotAt(f);
@@ -89,8 +89,8 @@ const con = checkContacts({
       },
       radius: GRIP_R,
       surface: boxSdf([0, 1.79, 0], [0.475, 0.54, 0.44]),
-      maxGap: 0.05,
-      maxBite: 0.06,
+      maxGap: 0.03,
+      maxBite: 0.015,
     },
     {
       name: "aadmi finger touches hot-island ice cube before shock (S09)",
@@ -99,8 +99,8 @@ const con = checkContacts({
       point: (F) => p3(solvePose3D(castById(F, "aadmi"), AADMI.height ?? 1).handR),
       radius: GRIP_R,
       surface: boxSdf([0.0, 1.89, -0.35], [0.38, 0.34, 0.36]),
-      maxGap: 0.04,
-      maxBite: 0.05,
+      maxGap: 0.03,
+      maxBite: 0.015,
     },
     {
       name: "seth hands brush sawdust mound off buried block (S18 start)",
@@ -109,8 +109,8 @@ const con = checkContacts({
       point: (F) => p3(solvePose3D(sethPoseLocal(F), SETH.height ?? 1).handR),
       radius: GRIP_R,
       surface: boxSdf([9.85, PLACE_FLOOR_Y.godown_sawmill + 0.66, -1.05], [0.28, 0.24, 0.26]),
-      maxGap: 0.06,
-      maxBite: 0.05,
+      maxGap: 0.04,
+      maxBite: 0.015,
     },
   ],
   feet: [

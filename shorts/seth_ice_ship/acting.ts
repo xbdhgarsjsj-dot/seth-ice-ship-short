@@ -99,8 +99,8 @@ export function sethPoseLocal(F: number): CharPose3D {
       headYaw: 0.68, // head turns clearly toward front camera showing sweat + determination!
       headPitch: 0.08,
       ...feet,
-      handR: [a.harborIceX + 0.45, fy + 0.96, -0.14],
-      handL: [a.harborIceX + 0.45, fy + 0.92, 0.16],
+      handR: [a.harborIceX + 0.51, fy + 0.96, -0.14],
+      handL: [a.harborIceX + 0.51, fy + 0.92, 0.16],
       face: { mood: "determined", blink: blk, sweat: 0.92, look: [-0.2, 0] },
     };
   }
@@ -169,20 +169,20 @@ export function sethPoseLocal(F: number): CharPose3D {
     };
   }
 
-  // S13-S14 Jail Cell (f728..836): seated slumped -> slow dawn chin lift ("dheere sir uthata hai")
+  // S13-S14 Jail Cell (f728..836): seated cleanly ON TOP of y=0.52 wooden bench -> slow dawn chin lift!
   if (sh.place === "jail_night") {
     const hx = 0.0, hz = -1.55, turn = 0.0;
     const lift = sh.id === "S14_jail_dawn" ? ramp(f, 792, 826) : 0;
     return {
-      hips: [hx, 0.50, hz],
+      hips: [hx, 0.62, hz],
       turn,
-      lean: [mix(0.24, -0.02, lift), 0],
+      lean: [mix(0.22, -0.02, lift), 0],
       breath: br,
       headPitch: mix(0.42, -0.06, lift),
       footR: { p: [0.16, ANKLE_Y, -1.16], heading: -0.12 },
       footL: { p: [-0.16, ANKLE_Y, -1.16], heading: 0.12 },
-      handR: [0.30, 0.56 + 0.06 * lift, -1.46],
-      handL: [-0.30, 0.56 + 0.06 * lift, -1.46],
+      handR: [0.30, 0.64 + 0.06 * lift, -1.46],
+      handL: [-0.30, 0.64 + 0.06 * lift, -1.46],
       face: { mood: lift > 0.6 ? "determined" : "sad", blink: blk, look: [0, 0.15] },
     };
   }
@@ -240,9 +240,9 @@ export function sethPoseLocal(F: number): CharPose3D {
         lean: [0.40, 0],
         breath: br,
         ...stanceFeet(hx, fy, hz, turn, 0.16),
-        // turn=0 means Seth's right is -X and left is +X -> uncrossed wide sweeping hands!
-        handR: [9.85 - 0.18 - bk * 0.42, fy + 0.62, -1.04],
-        handL: [9.85 + 0.18 + bk * 0.42, fy + 0.62, -1.04],
+        // turn=0 means Seth's right is -X and left is +X -> uncrossed wide sweeping hands starting flush at outer crystal edge!
+        handR: [9.85 - 0.315 - bk * 0.38, fy + 0.66, -1.04],
+        handL: [9.85 + 0.315 + bk * 0.38, fy + 0.66, -1.04],
         face: { mood: "focus", blink: blk },
       };
     }
@@ -370,7 +370,7 @@ export function activeCast3D(F: number): ActiveChar3D[] {
       breath: br,
       headYaw: 0.65,
       ...stanceFeet(hx, fy + jumpY, hz, turn, 0.14),
-      handR: f < 518 ? [0.35, fy + 0.88, -0.35] : charLocal(hx, hz, turn, 0.32, fy + 1.48 + jumpY, 0.22),
+      handR: f < 518 ? [0.415, fy + 0.72, -0.35] : charLocal(hx, hz, turn, 0.32, fy + 1.48 + jumpY, 0.22),
       handL: charLocal(hx, hz, turn, -0.28, fy + 1.24 + jumpY, 0.24),
       face: { mood: f >= 518 ? "shock" : "taunt", blink: blk, mouthOpen: f >= 518 ? 0.92 : 0.25 },
     });

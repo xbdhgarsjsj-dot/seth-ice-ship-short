@@ -42,6 +42,7 @@ const Inner: React.FC = () => {
   }, [W, belcha]);
 
   const [handle] = useState(() => delayRender("seth_ice_ship skies, textures and font"));
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     (async () => {
       try {
@@ -52,13 +53,18 @@ const Inner: React.FC = () => {
       } catch (e) {
         console.error(e);
       }
-      advance(performance.now());
-      requestAnimationFrame(() => {
-        advance(performance.now());
-        continueRender(handle);
-      });
+      setLoaded(true);
     })();
-  }, [W, handle, advance]);
+  }, [W]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    advance(performance.now());
+    requestAnimationFrame(() => {
+      advance(performance.now());
+      continueRender(handle);
+    });
+  }, [loaded, handle, advance]);
 
   const sh = shotAt(F);
   const offX = PLACE_X[sh.place];
