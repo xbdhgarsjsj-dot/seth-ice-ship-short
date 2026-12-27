@@ -1,4 +1,4 @@
-// World assembly for seth_ice_ship: animated ocean (`kit/sea.ts`), 7 detailed 3D sets, sky/mood lighting & 3D cast.
+// World assembly for seth_ice_ship: ACESFilmic HDR renderer, PCFSoftShadowMap, FogExp2 & 3-point sky/rim lighting.
 import * as THREE from "three";
 import { staticFile } from "remotion";
 import { texturesReady, texBase } from "../../kit/materials";
@@ -21,8 +21,10 @@ export interface SethWorld {
 }
 
 export function mountSethWorld(scene: THREE.Scene, gl: THREE.WebGLRenderer): SethWorld {
-  gl.toneMapping = THREE.NeutralToneMapping;
-  gl.toneMappingExposure = 1.02;
+  gl.toneMapping = THREE.ACESFilmicToneMapping;
+  gl.toneMappingExposure = 1.1;
+  gl.shadowMap.enabled = true;
+  gl.shadowMap.type = THREE.PCFSoftShadowMap;
 
   texBase(staticFile("tex/"));
   const root = new THREE.Group();
@@ -48,7 +50,9 @@ export function mountSethWorld(scene: THREE.Scene, gl: THREE.WebGLRenderer): Set
         dawnMix: anim.dawnMix,
         celestialPhase: anim.celestialPhase,
       });
-      lights.light.fit(cam, 48, 14);
+      lights.light.fit(cam, 44, 14);
+      lights.rimLight.target.position.copy(lights.light.sun.target.position);
+      lights.rimLight.target.updateMatrixWorld();
 
       const isSunset = mood === "calcutta_sunset" || (mood === "island_sun" && anim.sunsetMix > 0.35);
       sea.update(anim.t, cam, {
@@ -62,7 +66,7 @@ export function mountSethWorld(scene: THREE.Scene, gl: THREE.WebGLRenderer): Set
         foam: "#f2f8fc",
         stroke: 0.45,
         sunGlint: isSunset ? 0.9 : 0.65,
-        fog: (scene.fog as THREE.Fog).color.getStyle(),
+        fog: (scene.fog as THREE.FogExp2).color.getStyle(),
         fogD: [25, 195],
         warm: isSunset ? 0.8 : 0.3,
       });

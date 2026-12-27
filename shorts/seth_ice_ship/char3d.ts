@@ -70,6 +70,14 @@ export interface CharStyle3D {
   mustache?: { color: string; style: "handlebar" | "thick" | "trim" };
   beard?: boolean;
   apronCol?: string;
+  clothRough?: number;
+  faceShape?: {
+    jawW?: number;
+    cheek?: number;
+    noseW?: number;
+    noseLen?: number;
+    browThick?: number;
+  };
   seed: number;
 }
 
@@ -282,14 +290,20 @@ function buildHead3D(
 ): THREE.Group {
   const g = new THREE.Group();
   const s = scale;
+  const fs = sty.faceShape ?? {};
+  const jawW = fs.jawW ?? 1.0;
+  const cheek = fs.cheek ?? 1.0;
+  const noseW = fs.noseW ?? 1.0;
+  const noseLen = fs.noseLen ?? 1.0;
+  const browThick = fs.browThick ?? 1.0;
 
   const skull = new THREE.Mesh(
-    onceGeo("skull3d", () => {
-      const sg = new THREE.SphereGeometry(0.138, 28, 22);
+    onceGeo(`skull3d_${sty.id}`, () => {
+      const sg = new THREE.SphereGeometry(0.138, 30, 24);
       const p = sg.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < p.count; i++) {
         const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-        const jaw = y < 0 ? 1 - Math.abs(y / 0.14) * 0.16 : 1.02;
+        const jaw = y < 0 ? jawW * (1 - Math.abs(y / 0.14) * 0.14) : 1.02 * cheek;
         const fwd = y < -0.04 && z > 0 ? 1.08 : 1.0;
         p.setXYZ(i, x * 0.92 * jaw, y * 1.14, z * 0.98 * fwd);
       }
@@ -304,20 +318,20 @@ function buildHead3D(
 
   for (const side of [-1, 1] as const) {
     const ear = new THREE.Mesh(onceGeo("earGeo", () => new THREE.SphereGeometry(0.028, 10, 8)), matSkin);
-    ear.position.set(side * 0.125 * s, 0.005 * s, -0.005 * s);
+    ear.position.set(side * 0.125 * cheek * s, 0.005 * s, -0.005 * s);
     ear.scale.set(0.45 * s, 1.05 * s, 0.72 * s);
     ear.castShadow = true;
     g.add(ear);
   }
 
-  const nose = new THREE.Mesh(onceGeo("noseGeo", () => new THREE.ConeGeometry(0.023, 0.068, 10)), matSkin);
+  const nose = new THREE.Mesh(onceGeo("noseGeo", () => new THREE.ConeGeometry(0.023, 0.068, 12)), matSkin);
   nose.position.set(0, -0.004 * s, 0.138 * s);
   nose.rotation.x = 0.42;
-  nose.scale.set(0.85 * s, s, 0.92 * s);
+  nose.scale.set(0.85 * noseW * s, noseLen * s, 0.92 * s);
   nose.castShadow = true;
   const noseTip = new THREE.Mesh(onceGeo("noseTipGeo", () => new THREE.SphereGeometry(0.019, 10, 8)), matSkin);
-  noseTip.position.set(0, -0.022 * s, 0.148 * s);
-  noseTip.scale.set(1.05 * s, 0.85 * s, 0.9 * s);
+  noseTip.position.set(0, -0.022 * noseLen * s, 0.148 * s);
+  noseTip.scale.set(1.05 * noseW * s, 0.85 * s, 0.9 * s);
   g.add(nose, noseTip);
 
   const blink = Math.min(1, Math.max(0, face.blink ?? 0));
@@ -346,12 +360,12 @@ function buildHead3D(
     browL = 0.015; browR = 0.015; browAngL = 0.1; browAngR = -0.1; eyeOpen *= 0.94; smileCurve = 0.018; mouthW = 0.072; mouthOpen = Math.max(mouthOpen, 0.24);
   }
 
-  const mSclera = onceMat("sclera", () => new THREE.MeshStandardMaterial({ color: "#f8f4ee", roughness: 0.22 }));
-  const mIris = onceMat("irisDark", () => new THREE.MeshStandardMaterial({ color: "#2b1910", roughness: 0.18 }));
+  const mSclera = onceMat("scleraPbr", () => new THREE.MeshPhysicalMaterial({ color: "#faf6f0", roughness: 0.08, clearcoat: 1.0, clearcoatRoughness: 0.04, envMapIntensity: 1.8 }));
+  const mIris = onceMat("irisDarkPbr", () => new THREE.MeshPhysicalMaterial({ color: "#2b1910", roughness: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.03, envMapIntensity: 2.0 }));
   const mPupil = onceMat("pupil", () => new THREE.MeshBasicMaterial({ color: "#0b0807" }));
   const mSpec = onceMat("eyeSpec", () => new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }));
   const browColor = sty.headwear.t === "hair" ? sty.headwear.color : "#231a16";
-  const mBrow = onceMat(`brow_${browColor}`, () => new THREE.MeshStandardMaterial({ color: browColor, roughness: 0.82 }));
+  const mBrow = onceMat(`brow_${browColor}`, () => new THREE.MeshStandardMaterial({ color: browColor, roughness: 0.85 }));
 
   for (const side of [-1, 1] as const) {
     const ex = side * 0.046 * s, ey = 0.022 * s, ez = 0.118 * s;
@@ -382,7 +396,7 @@ function buildHead3D(
     const brow = new THREE.Mesh(onceGeo("browGeo", () => new THREE.CapsuleGeometry(0.0065, 0.034, 4, 8)), mBrow);
     brow.position.set(ex, ey + (0.034 + (side < 0 ? browL : browR)) * s, ez + 0.014 * s);
     brow.rotation.z = Math.PI / 2 + (side < 0 ? browAngL : browAngR) + (face.browTilt ?? 0);
-    brow.scale.setScalar(s);
+    brow.scale.set(s * browThick, s, s);
     brow.castShadow = true;
     g.add(brow);
   }
@@ -476,7 +490,8 @@ function buildHead3D(
       rep: [3, 1],
     });
     const mPagdi = onceMat(`pagdi_${sty.seed}`, () => new THREE.MeshStandardMaterial({
-      map: pPair.map, bumpMap: pPair.bump, bumpScale: 0.008, roughness: 0.82,
+      map: pPair.map, normalMap: pPair.normalMap, normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: pPair.roughnessMap, roughness: sty.clothRough ?? 0.86, metalness: 0.0,
     }));
     const crown = new THREE.Mesh(onceGeo("pagdiCrown", () => new THREE.SphereGeometry(0.146, 22, 16)), mPagdi);
     crown.position.set(0, 0.068 * s, -0.008 * s);
@@ -502,7 +517,7 @@ function buildHead3D(
     const hCol = sty.headwear.t === "hair" ? sty.headwear.color : "#2a201b";
     const hPair = fabricPair(hCol, sty.seed + 44, { weaveStrength: 0.3, rep: [2, 2] });
     const mHair = onceMat(`hair3d_${hCol}_${sty.seed}`, () => new THREE.MeshStandardMaterial({
-      map: hPair.map, bumpMap: hPair.bump, bumpScale: 0.012, roughness: 0.88,
+      map: hPair.map, normalMap: hPair.normalMap, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.88,
     }));
     const hair = new THREE.Mesh(onceGeo("hairCap3d", () => new THREE.SphereGeometry(0.142, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.56)), mHair);
     hair.position.set(0, 0.024 * s, -0.012 * s);
@@ -516,7 +531,9 @@ function buildHead3D(
 
     if (sty.headwear.t === "captain" || sty.headwear.t === "cap") {
       const cPair = fabricPair(sty.headwear.color, sty.seed + 51, { pattern: "tweed", rep: [2, 2] });
-      const mCap = onceMat(`cap_${sty.seed}`, () => new THREE.MeshStandardMaterial({ map: cPair.map, bumpMap: cPair.bump, bumpScale: 0.006, roughness: 0.80 }));
+      const mCap = onceMat(`cap_${sty.seed}`, () => new THREE.MeshStandardMaterial({
+        map: cPair.map, normalMap: cPair.normalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.84,
+      }));
       const dome = new THREE.Mesh(onceGeo("capDome", () => new THREE.CylinderGeometry(0.155, 0.135, 0.095, 20)), mCap);
       dome.position.set(0, 0.095 * s, -0.006 * s);
       dome.rotation.x = -0.10;
@@ -547,23 +564,41 @@ export function buildChar3D(pose: CharPose3D, sty: CharStyle3D): { group: THREE.
   const jt = solvePose3D(pose, s);
 
   const skinP = skinPair(sty.skinCol, sty.seed);
-  const matSkin = onceMat(`skinMat_${sty.skinCol}_${sty.seed}`, () => new THREE.MeshStandardMaterial({
-    map: skinP.map, bumpMap: skinP.bump, bumpScale: 0.002, roughness: 0.68, metalness: 0.02,
+  const matSkin = onceMat(`skinMatPbr_${sty.skinCol}_${sty.seed}`, () => new THREE.MeshPhysicalMaterial({
+    map: skinP.map,
+    normalMap: skinP.normalMap,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughness: 0.62,
+    metalness: 0.0,
+    sheen: 0.25,
+    sheenRoughness: 0.65,
+    sheenColor: new THREE.Color(sty.skinCol).lerp(new THREE.Color("#ffd8c0"), 0.35),
   }));
+  const clothR = sty.clothRough ?? 0.86;
   const kPair = fabricPair(sty.kurtaCol, sty.seed, {
     pattern: sty.kurtaPattern ?? "plain",
     stripeCol: sty.kurtaStripe,
     rep: [2, 2],
   });
   const matKurta = onceMat(`kurta_${sty.id}`, () => new THREE.MeshStandardMaterial({
-    map: kPair.map, bumpMap: kPair.bump, bumpScale: 0.008, roughness: 0.85,
+    map: kPair.map,
+    normalMap: kPair.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: kPair.roughnessMap,
+    roughness: clothR,
+    metalness: 0.0,
   }));
   const dPair = fabricPair(sty.dhotiCol, sty.seed + 7, {
     weaveStrength: 0.55,
     rep: [2, 2],
   });
   const matDhoti = onceMat(`dhoti_${sty.id}`, () => new THREE.MeshStandardMaterial({
-    map: dPair.map, bumpMap: dPair.bump, bumpScale: 0.008, roughness: 0.88,
+    map: dPair.map,
+    normalMap: dPair.normalMap,
+    normalScale: new THREE.Vector2(0.50, 0.50),
+    roughnessMap: dPair.roughnessMap,
+    roughness: Math.min(0.95, clothR + 0.03),
+    metalness: 0.0,
   }));
   const matShoe = onceMat(`shoe_${sty.seed}`, () => new THREE.MeshStandardMaterial({ color: "#3d2214", roughness: 0.55 }));
 
@@ -598,7 +633,8 @@ export function buildChar3D(pose: CharPose3D, sty: CharStyle3D): { group: THREE.
   if (sty.vestCol) {
     const vPair = fabricPair(sty.vestCol, sty.seed + 19, { pattern: sty.vestPattern ?? "tweed", rep: [2, 2] });
     const matVest = onceMat(`vest_${sty.id}`, () => new THREE.MeshStandardMaterial({
-      map: vPair.map, bumpMap: vPair.bump, bumpScale: 0.009, roughness: 0.82,
+      map: vPair.map, normalMap: vPair.normalMap, normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: vPair.roughnessMap, roughness: Math.max(0.76, (sty.clothRough ?? 0.86) - 0.04), metalness: 0.0,
     }));
     const vest = new THREE.Mesh(vestTorsoGeo(s), matVest);
     vest.scale.set(brScale, 1, brScale);
@@ -613,7 +649,8 @@ export function buildChar3D(pose: CharPose3D, sty: CharStyle3D): { group: THREE.
       rep: [1, 3],
     });
     const matShawl = onceMat(`shawl_${sty.id}`, () => new THREE.MeshStandardMaterial({
-      map: gPair.map, bumpMap: gPair.bump, bumpScale: 0.008, roughness: 0.84, side: THREE.DoubleSide,
+      map: gPair.map, normalMap: gPair.normalMap, normalScale: new THREE.Vector2(0.5, 0.5),
+      roughness: sty.clothRough ?? 0.86, side: THREE.DoubleSide,
     }));
     const gPts = [
       new THREE.Vector3(-0.14 * s, 0.16 * s, 0.15 * s),
@@ -632,7 +669,9 @@ export function buildChar3D(pose: CharPose3D, sty: CharStyle3D): { group: THREE.
 
   if (sty.apronCol) {
     const aPair = fabricPair(sty.apronCol, sty.seed + 66, { weaveStrength: 0.7, rep: [2, 2] });
-    const mApron = onceMat(`apron_${sty.id}`, () => new THREE.MeshStandardMaterial({ map: aPair.map, bumpMap: aPair.bump, bumpScale: 0.01, roughness: 0.9 }));
+    const mApron = onceMat(`apron_${sty.id}`, () => new THREE.MeshStandardMaterial({
+      map: aPair.map, normalMap: aPair.normalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.92,
+    }));
     const apron = new THREE.Mesh(onceGeo(`apronG_${s.toFixed(2)}`, () => new THREE.CylinderGeometry(0.185 * s, 0.21 * s, 0.48 * s, 16, 1, false, -0.95, 1.9)), mApron);
     apron.position.set(0, 0.08 * s, 0.015 * s);
     torsoGroup.add(apron);

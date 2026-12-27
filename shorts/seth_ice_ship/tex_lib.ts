@@ -1,8 +1,8 @@
-// High-detail procedural CanvasTextures (color + bump + roughness maps) for seth-ice-ship-short.
-// Safe deterministic PRNG (strictly positive seeds!) — zero flat plastic fills anywhere.
+// High-detail procedural PBR CanvasTextures (albedo SRGB + Sobel tangent normalMap, roughnessMap, aoMap, bump in NoColorSpace).
+// Strictly deterministic PRNG `rnd` so all 20 parallel render shards produce 100% identical lookdev.
 import * as THREE from "three";
 
-const rnd = (s: number) => {
+export const rnd = (s: number) => {
   let st = (Math.abs(Math.floor(s)) % 2147483646) || 1;
   return () => {
     st = (st * 16807) % 2147483647;
@@ -10,8 +10,16 @@ const rnd = (s: number) => {
   };
 };
 
+export interface PBRTexSet {
+  map: THREE.CanvasTexture;
+  bump: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  aoMap: THREE.CanvasTexture;
+}
+
 const texCache = new Map<string, THREE.CanvasTexture>();
-const pairCache = new Map<string, { map: THREE.CanvasTexture; bump: THREE.CanvasTexture }>();
+const pbrCache = new Map<string, PBRTexSet>();
 
 export function cachedTex(
   key: string,
@@ -30,7 +38,7 @@ export function cachedTex(
   const g = c.getContext("2d")!;
   draw(g, W, H);
   const t = new THREE.CanvasTexture(c);
-  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(rep[0], rep[1]);
   t.anisotropy = 8;
@@ -38,38 +46,103 @@ export function cachedTex(
   return t;
 }
 
-function cachedPair(
+/** Convert height canvas (0..255 grayscale) into tangent-space normalMap CanvasTexture (NoColorSpace) */
+function heightCanvasToNormal(heightCanvas: HTMLCanvasElement, strength = 2.4, rep: [number, number] = [1, 1]): THREE.CanvasTexture {
+  const W = heightCanvas.width, H = heightCanvas.height;
+  const srcCtx = heightCanvas.getContext("2d")!;
+  const src = srcCtx.getImageData(0, 0, W, H).data;
+  const nCan = document.createElement("canvas");
+  nCan.width = W; nCan.height = H;
+  const nCtx = nCan.getContext("2d")!;
+  const out = nCtx.createImageData(W, H);
+  const d = out.data;
+
+  const hAt = (x: number, y: number) => {
+    const wx = ((x % W) + W) % W;
+    const wy = ((y % H) + H) % H;
+    return src[(wy * W + wx) * 4] / 255.0;
+  };
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const hL = hAt(x - 1, y), hR = hAt(x + 1, y);
+      const hU = hAt(x, y - 1), hD = hAt(x, y + 1);
+      const dx = (hL - hR) * strength;
+      const dy = (hU - hD) * strength;
+      const dz = 1.0;
+      const inv = 1.0 / Math.hypot(dx, dy, dz);
+      const i = (y * W + x) * 4;
+      d[i] = Math.round((dx * inv * 0.5 + 0.5) * 255);
+      d[i + 1] = Math.round((dy * inv * 0.5 + 0.5) * 255);
+      d[i + 2] = Math.round((dz * inv * 0.5 + 0.5) * 255);
+      d[i + 3] = 255;
+    }
+  }
+  nCtx.putImageData(out, 0, 0);
+  const tex = new THREE.CanvasTexture(nCan);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(rep[0], rep[1]);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function cachedPBR(
   key: string,
   W: number,
   H: number,
-  draw: (col: CanvasRenderingContext2D, bmp: CanvasRenderingContext2D, W: number, H: number) => void,
+  draw: (
+    col: CanvasRenderingContext2D,
+    hgt: CanvasRenderingContext2D,
+    rgh: CanvasRenderingContext2D,
+    ao: CanvasRenderingContext2D,
+    W: number,
+    H: number,
+  ) => void,
   rep: [number, number] = [1, 1],
-): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
-  const fk = `${key}_${W}_${H}_${rep[0]}_${rep[1]}`;
-  const hit = pairCache.get(fk);
+  normStrength = 2.2,
+): PBRTexSet {
+  const fk = `${key}_${W}_${H}_${rep[0]}_${rep[1]}_${normStrength}`;
+  const hit = pbrCache.get(fk);
   if (hit) return hit;
-  const c1 = document.createElement("canvas"); c1.width = W; c1.height = H;
-  const c2 = document.createElement("canvas"); c2.width = W; c2.height = H;
-  const g1 = c1.getContext("2d")!;
-  const g2 = c2.getContext("2d")!;
-  g2.fillStyle = "#808080";
-  g2.fillRect(0, 0, W, H);
-  draw(g1, g2, W, H);
-  const map = new THREE.CanvasTexture(c1);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(rep[0], rep[1]);
-  map.anisotropy = 8;
-  const bump = new THREE.CanvasTexture(c2);
-  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
-  bump.repeat.set(rep[0], rep[1]);
-  bump.anisotropy = 4;
-  const out = { map, bump };
-  pairCache.set(fk, out);
+
+  const mk = (fill: string) => {
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d")!;
+    g.fillStyle = fill;
+    g.fillRect(0, 0, W, H);
+    return [c, g] as const;
+  };
+
+  const [c1, gc] = mk("#808080");
+  const [c2, gh] = mk("#808080");
+  const [c3, gr] = mk("#d8d8d8"); // default matte ~0.85 roughness
+  const [c4, ga] = mk("#ffffff");
+  draw(gc, gh, gr, ga, W, H);
+
+  const mkTex = (can: HTMLCanvasElement, srgb: boolean, channel0 = false) => {
+    const t = new THREE.CanvasTexture(can);
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rep[0], rep[1]);
+    t.anisotropy = 8;
+    if (channel0) t.channel = 0;
+    return t;
+  };
+
+  const out: PBRTexSet = {
+    map: mkTex(c1, true),
+    bump: mkTex(c2, false),
+    normalMap: heightCanvasToNormal(c2, normStrength, rep),
+    roughnessMap: mkTex(c3, false),
+    aoMap: mkTex(c4, false, true),
+  };
+  pbrCache.set(fk, out);
   return out;
 }
 
-/** Authentic woven cotton / khadi / wool tweed / striped garment fabric + bump relief */
+/** Crisp fine woven cotton / khadi / wool tweed / brocade garment fabric PBR (ZERO blurry grey blotches!) */
 export function fabricPair(
   base: string,
   seed = 1,
@@ -80,62 +153,56 @@ export function fabricPair(
     pattern?: "plain" | "check" | "tweed" | "brocade";
     rep?: [number, number];
   } = {},
-) {
+): PBRTexSet {
   const rep = opts.rep ?? [2, 2];
-  return cachedPair(`fab_${base}_${seed}_${opts.pattern ?? "plain"}_${opts.stripeCol ?? ""}`, 512, 512, (gc, gb, W, H) => {
+  return cachedPBR(`fab3_${base}_${seed}_${opts.pattern ?? "plain"}_${opts.stripeCol ?? ""}`, 512, 512, (gc, gh, gr, ga, W, H) => {
     const R = rnd(seed * 73 + 19);
     const bc = new THREE.Color(base);
     gc.fillStyle = base;
     gc.fillRect(0, 0, W, H);
+    gr.fillStyle = opts.pattern === "brocade" ? "#c2c2c2" : "#e2e2e2"; // matte weave
+    gr.fillRect(0, 0, W, H);
 
-    // Subtle organic dye variation across warp
-    for (let i = 0; i < 32; i++) {
-      const col = bc.clone().offsetHSL((R() - 0.5) * 0.015, (R() - 0.5) * 0.06, (R() - 0.5) * 0.08);
-      const x = R() * W, y = R() * H, r = Math.max(8, 42 + R() * 92);
-      const gr = gc.createRadialGradient(x, y, 4, x, y, r);
-      gr.addColorStop(0, `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},0.30)`);
-      gr.addColorStop(1, "rgba(0,0,0,0)");
-      gc.fillStyle = gr;
-      gc.fillRect(0, 0, W, H);
-    }
-
+    // Tight high-frequency warp/weft yarn weave (clean studio fabric, zero spotted stains)
     const step = 4;
-    const ws = opts.weaveStrength ?? 1.0;
+    const ws = opts.weaveStrength ?? 0.85;
     for (let y = 0; y < H; y += step) {
-      const slub = (R() - 0.5) * 0.055 * ws;
-      gc.fillStyle = slub > 0 ? `rgba(255,248,235,${slub})` : `rgba(20,16,12,${-slub})`;
+      const slub = (R() - 0.5) * 0.032 * ws;
+      gc.fillStyle = slub > 0 ? `rgba(255,250,240,${slub})` : `rgba(25,20,14,${-slub})`;
       gc.fillRect(0, y, W, 2);
-      gb.fillStyle = (y / step) % 2 === 0 ? "#acacac" : "#646464";
-      gb.fillRect(0, y, W, 2);
+      gh.fillStyle = (y / step) % 2 === 0 ? "#a6a6a6" : "#6c6c6c";
+      gh.fillRect(0, y, W, 2);
+      ga.fillStyle = (y / step) % 2 === 0 ? "#ffffff" : "#eeeeee";
+      ga.fillRect(0, y, W, 2);
     }
     for (let x = 0; x < W; x += step) {
-      const slub = (R() - 0.5) * 0.055 * ws;
-      gc.fillStyle = slub > 0 ? `rgba(255,248,235,${slub})` : `rgba(20,16,12,${-slub})`;
+      const slub = (R() - 0.5) * 0.032 * ws;
+      gc.fillStyle = slub > 0 ? `rgba(255,250,240,${slub})` : `rgba(25,20,14,${-slub})`;
       gc.fillRect(x, 0, 2, H);
-      gb.fillStyle = (x / step) % 2 === 0 ? "rgba(215,215,215,0.45)" : "rgba(45,45,45,0.45)";
-      gb.fillRect(x, 0, 2, H);
+      gh.fillStyle = (x / step) % 2 === 0 ? "rgba(210,210,210,0.45)" : "rgba(55,55,55,0.45)";
+      gh.fillRect(x, 0, 2, H);
     }
 
     if (opts.pattern === "tweed") {
-      for (let i = 0; i < 650; i++) {
+      for (let i = 0; i < 1200; i++) {
         const x = R() * W, y = R() * H;
-        const c = bc.clone().offsetHSL((R() - 0.5) * 0.04, 0.04, R() > 0.5 ? 0.12 : -0.11);
+        const c = bc.clone().offsetHSL((R() - 0.5) * 0.03, 0.03, R() > 0.5 ? 0.08 : -0.08);
         gc.fillStyle = `#${c.getHexString()}`;
-        gc.fillRect(x, y, 3 + R() * 5, 2 + R() * 3);
-        gb.fillStyle = R() > 0.5 ? "#c8c8c8" : "#565656";
-        gb.fillRect(x, y, 4, 3);
+        gc.fillRect(x, y, 3 + R() * 4, 2);
+        gh.fillStyle = R() > 0.5 ? "#c0c0c0" : "#5c5c5c";
+        gh.fillRect(x, y, 3, 2);
       }
     } else if (opts.pattern === "check") {
       const sc = opts.stripeCol ?? `#${bc.clone().multiplyScalar(0.55).getHexString()}`;
       gc.strokeStyle = sc;
-      gc.globalAlpha = 0.42;
-      gc.lineWidth = 10;
+      gc.globalAlpha = 0.44;
+      gc.lineWidth = 8;
       for (let p = 64; p < W; p += 128) {
         gc.beginPath(); gc.moveTo(0, p); gc.lineTo(W, p); gc.stroke();
         gc.beginPath(); gc.moveTo(p, 0); gc.lineTo(p, H); gc.stroke();
       }
       gc.globalAlpha = 0.25;
-      gc.lineWidth = 3;
+      gc.lineWidth = 2.5;
       for (let p = 44; p < W; p += 128) {
         gc.beginPath(); gc.moveTo(0, p); gc.lineTo(W, p); gc.stroke();
         gc.beginPath(); gc.moveTo(p, 0); gc.lineTo(p, H); gc.stroke();
@@ -144,16 +211,20 @@ export function fabricPair(
     } else if (opts.pattern === "brocade") {
       const gold = opts.stripeCol ?? "#e8ba58";
       gc.fillStyle = gold;
-      gc.globalAlpha = 0.34;
+      gc.globalAlpha = 0.36;
       for (let y = 32; y < H; y += 64) {
         for (let x = 32; x < W; x += 64) {
           gc.beginPath();
-          gc.moveTo(x, y - 14); gc.lineTo(x + 12, y); gc.lineTo(x, y + 14); gc.lineTo(x - 12, y);
+          gc.moveTo(x, y - 13); gc.lineTo(x + 11, y); gc.lineTo(x, y + 13); gc.lineTo(x - 11, y);
           gc.closePath(); gc.fill();
-          gb.fillStyle = "#d8d8d8";
-          gb.beginPath();
-          gb.moveTo(x, y - 12); gb.lineTo(x + 10, y); gb.lineTo(x, y + 12); gb.lineTo(x - 10, y);
-          gb.closePath(); gb.fill();
+          gh.fillStyle = "#d8d8d8";
+          gh.beginPath();
+          gh.moveTo(x, y - 11); gh.lineTo(x + 9, y); gh.lineTo(x, y + 11); gh.lineTo(x - 9, y);
+          gh.closePath(); gh.fill();
+          gr.fillStyle = "#8c8c8c";
+          gr.beginPath();
+          gr.moveTo(x, y - 11); gr.lineTo(x + 9, y); gr.lineTo(x, y + 11); gr.lineTo(x - 9, y);
+          gr.closePath(); gr.fill();
         }
       }
       gc.globalAlpha = 1;
@@ -165,255 +236,320 @@ export function fabricPair(
         const y0 = Math.round(frac * H);
         gc.fillRect(0, y0, W, 16);
         gc.fillRect(0, y0 + 22, W, 6);
-        gb.fillStyle = "#cfcfcf";
-        gb.fillRect(0, y0, W, 16);
+        gh.fillStyle = "#cfcfcf";
+        gh.fillRect(0, y0, W, 16);
       }
     }
-  }, rep);
+  }, rep, 1.8);
 }
 
-/** Crystal clear natural pond ice block texture with deep striated crystal seams & micro bubbles */
-export function icePair(seed = 1) {
-  return cachedPair(`ice3d_${seed}`, 512, 512, (gc, gb, W, H) => {
-    const R = rnd(seed * 97 + 13);
-    const gr = gc.createLinearGradient(0, 0, W, H);
-    gr.addColorStop(0, "#effdff");
-    gr.addColorStop(0.45, "#9ce3f8");
-    gr.addColorStop(0.85, "#5dc3ec");
-    gr.addColorStop(1, "#3ba5d8");
-    gc.fillStyle = gr;
-    gc.fillRect(0, 0, W, H);
+/** Real Wood PBR set: plank albedo (SRGB) + tangent normalMap + grain/seam roughnessMap + seam aoMap (NoColorSpace) */
+export function woodPBRPair(base = "#8c6138", seed = 11, opts: { rows?: number; wet?: number; rep?: [number, number] } = {}): PBRTexSet {
+  const rows = opts.rows ?? 6;
+  const wet = opts.wet ?? 0.0;
+  const rep = opts.rep ?? [2, 2];
+  return cachedPBR(`woodpbr_${base}_${seed}_${rows}_${wet}`, 512, 512, (gc, gh, gr, ga, W, H) => {
+    const R = rnd(seed * 89 + 31);
+    const bc = new THREE.Color(base);
+    const seamCol = bc.clone().multiplyScalar(0.28);
+    const bh = H / rows;
 
-    for (let i = 0; i < 12; i++) {
-      const x = R() * W * 0.9, w = 12 + R() * 44;
-      gc.fillStyle = i % 2 ? "rgba(255,255,255,0.44)" : "rgba(22,122,188,0.22)";
-      gc.beginPath(); gc.moveTo(x, 0); gc.lineTo(x + w, 0); gc.lineTo(x + w - 110, H); gc.lineTo(x - 110, H); gc.closePath(); gc.fill();
-      gb.fillStyle = i % 2 ? "#c2c2c2" : "#626262";
-      gb.beginPath(); gb.moveTo(x, 0); gb.lineTo(x + w, 0); gb.lineTo(x + w - 110, H); gb.lineTo(x - 110, H); gb.closePath(); gb.fill();
+    gc.fillStyle = `#${seamCol.getHexString()}`; gc.fillRect(0, 0, W, H);
+    gh.fillStyle = "#202020"; gh.fillRect(0, 0, W, H);
+    gr.fillStyle = "#f0f0f0"; gr.fillRect(0, 0, W, H);
+    ga.fillStyle = "#525252"; ga.fillRect(0, 0, W, H);
+
+    for (let r = 0; r < rows; r++) {
+      const y0 = r * bh + 3;
+      const h = bh - 6;
+      const cutX = Math.round((0.18 + R() * 0.64) * W);
+      const segments: [number, number][] = [[0, cutX - 3], [cutX + 3, W]];
+      for (const [x0, x1] of segments) {
+        const pw = x1 - x0;
+        if (pw <= 4) continue;
+        const c = bc.clone().offsetHSL((R() - 0.5) * 0.015, (R() - 0.5) * 0.06, (R() - 0.5) * 0.08);
+        gc.fillStyle = `#${c.getHexString()}`;
+        gc.fillRect(x0, y0, pw, h);
+        gh.fillStyle = "#989898";
+        gh.fillRect(x0, y0, pw, h);
+        // Smooth matte wood roughness modulated subtly if damp/wet deck!
+        const rv = Math.round((0.76 - wet * 0.42 + (R() - 0.5) * 0.08) * 255);
+        gr.fillStyle = `rgb(${rv},${rv},${rv})`;
+        gr.fillRect(x0, y0, pw, h);
+        ga.fillStyle = "#fafafa";
+        ga.fillRect(x0 + 2, y0 + 2, pw - 4, h - 4);
+
+        // Long organic grain fibers + subtle bevel highlight
+        gc.fillStyle = "rgba(255,240,210,0.12)";
+        gc.fillRect(x0, y0, pw, 3);
+        for (let g = 0; g < 16; g++) {
+          const gy = y0 + 4 + R() * (h - 8);
+          const tone = R() > 0.5 ? "rgba(40,22,8,0.18)" : "rgba(240,205,155,0.10)";
+          gc.strokeStyle = tone;
+          gc.lineWidth = 1.2 + R() * 1.4;
+          gc.beginPath(); gc.moveTo(x0, gy);
+          for (let x = x0; x <= x1; x += 24) {
+            gc.lineTo(x, gy + Math.sin(x * 0.04 + g) * 2.5);
+          }
+          gc.stroke();
+          gh.strokeStyle = g % 2 ? "rgba(185,185,185,0.4)" : "rgba(115,115,115,0.4)";
+          gh.lineWidth = 1.5;
+          gh.beginPath(); gh.moveTo(x0, gy); gh.lineTo(x1, gy); gh.stroke();
+        }
+      }
     }
-    // Crisp crystal fracture veins & air flecks
-    gc.strokeStyle = "rgba(255,255,255,0.72)";
-    gc.lineWidth = 3;
-    for (let i = 0; i < 10; i++) {
-      const x0 = R() * W, y0 = R() * H;
-      gc.beginPath(); gc.moveTo(x0, y0);
-      gc.lineTo(x0 + (R() - 0.5) * 140, y0 + (R() - 0.5) * 120);
-      gc.stroke();
-      gb.strokeStyle = "#e0e0e0"; gb.lineWidth = 3; gb.stroke();
-    }
-    for (let i = 0; i < 55; i++) {
-      const bx = R() * W, by = R() * H, br = 2 + R() * 5.5;
-      gc.fillStyle = "rgba(255,255,255,0.58)";
-      gc.beginPath(); gc.arc(bx, by, br, 0, Math.PI * 2); gc.fill();
-    }
-    gc.strokeStyle = "rgba(255,255,255,0.82)"; gc.lineWidth = 10; gc.strokeRect(5, 5, W - 10, H - 10);
-  }, [1, 1]);
+  }, rep, 2.8);
 }
 
-/** Fibrous pine sawdust & curled wood-shavings + relief bump */
-export function sawdustPair(rep: [number, number] = [2, 2], seed = 313) {
-  return cachedPair(`saw3d_${seed}`, 512, 512, (gc, gb, W, H) => {
+/** Deterministic Frost & Micro-Crack texture + normalMap + roughnessMap (`NoColorSpace`) for physical refracting ice! */
+export function frostIcePBR(seed = 1, rep: [number, number] = [1, 1]): {
+  roughnessMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const key = `frostPBR_${seed}_${rep[0]}_${rep[1]}`;
+  const hit = pbrCache.get(key);
+  if (hit) return { roughnessMap: hit.roughnessMap, normalMap: hit.normalMap, bumpMap: hit.bump };
+  const set = cachedPBR(key, 512, 512, (_gc, gh, gr, _ga, W, H) => {
+    const R = rnd(seed * 131 + 17);
+    gh.fillStyle = "#808080"; gh.fillRect(0, 0, W, H);
+    gr.fillStyle = "#262626"; gr.fillRect(0, 0, W, H); // low smooth core roughness (~0.15), frosted patches slightly higher
+
+    for (let i = 0; i < 3200; i++) {
+      const x = R() * W, y = R() * H, rad = 0.6 + R() * 2.2;
+      const v = Math.floor(108 + R() * 56);
+      gh.fillStyle = `rgb(${v},${v},${v})`;
+      gh.beginPath(); gh.arc(x, y, rad, 0, Math.PI * 2); gh.fill();
+      const rv = Math.floor(24 + R() * 42);
+      gr.fillStyle = `rgb(${rv},${rv},${rv})`;
+      gr.beginPath(); gr.arc(x, y, rad, 0, Math.PI * 2); gr.fill();
+    }
+    // Fine internal fracture vein lines
+    for (let i = 0; i < 22; i++) {
+      const lw = 0.8 + R() * 1.4;
+      let x = R() * W, y = R() * H;
+      gh.strokeStyle = "rgba(230,245,255,0.48)"; gh.lineWidth = lw;
+      gr.strokeStyle = "rgba(120,120,120,0.42)"; gr.lineWidth = lw * 1.2;
+      gh.beginPath(); gr.beginPath();
+      gh.moveTo(x, y); gr.moveTo(x, y);
+      for (let s = 0; s < 5; s++) {
+        x += (R() - 0.5) * 95; y += (R() - 0.5) * 95;
+        gh.lineTo(x, y); gr.lineTo(x, y);
+      }
+      gh.stroke(); gr.stroke();
+    }
+  }, rep, 2.0);
+  return { roughnessMap: set.roughnessMap, normalMap: set.normalMap, bumpMap: set.bump };
+}
+
+/** Legacy compatibility alias kept cleanly alongside physical frost maps */
+export function icePair(seed = 1): PBRTexSet {
+  return cachedPBR(`ice3d_${seed}`, 512, 512, (gc, gh, gr, _ga, W, H) => {
+    const f = frostIcePBR(seed, [1, 1]);
+    gc.fillStyle = "#eaf8ff"; gc.fillRect(0, 0, W, H);
+    const img = (f.bumpMap.image as HTMLCanvasElement);
+    gh.drawImage(img, 0, 0);
+    gr.drawImage(f.roughnessMap.image as HTMLCanvasElement, 0, 0);
+  }, [1, 1], 2.0);
+}
+
+/** Crisp High-Frequency Granular Pine Sawdust ("buraada") PBR — zero blurry dot stretches! */
+export function sawdustPair(rep: [number, number] = [3, 3], seed = 313): PBRTexSet {
+  return cachedPBR(`saw3d_hf_${seed}`, 512, 512, (gc, gh, gr, ga, W, H) => {
     const R = rnd(seed);
-    gc.fillStyle = "#c9903e";
-    gc.fillRect(0, 0, W, H);
-    for (let i = 0; i < 40; i++) {
-      const x = R() * W, y = R() * H, rad = Math.max(8, 24 + R() * 68);
-      const gr = gc.createRadialGradient(x, y, 2, x, y, rad);
-      gr.addColorStop(0, i % 2 ? "rgba(248,210,122,0.45)" : "rgba(128,76,22,0.34)");
-      gr.addColorStop(1, "rgba(0,0,0,0)");
-      gc.fillStyle = gr; gc.fillRect(0, 0, W, H);
-    }
-    const cols = ["#f7da8d", "#e7b65d", "#d49844", "#b5782d", "#fff1c0", "#9e6220"];
-    for (let i = 0; i < 1100; i++) {
-      const x = R() * W, y = R() * H, ang = R() * Math.PI * 2, len = 8 + R() * 20;
-      gc.save(); gc.translate(x, y); gc.rotate(ang);
-      gb.save(); gb.translate(x, y); gb.rotate(ang);
+    gc.fillStyle = "#d29e4c"; gc.fillRect(0, 0, W, H);
+    gr.fillStyle = "#ebe8e0"; gr.fillRect(0, 0, W, H); // high matte ~0.92
+
+    const cols = ["#f4d58c", "#e4b663", "#c88d3a", "#ab7028", "#fae7b2", "#8e591c"];
+    // Fine dense granular base noise
+    for (let i = 0; i < 4200; i++) {
+      const x = R() * W, y = R() * H, r = 1.0 + R() * 2.4;
       gc.fillStyle = cols[i % cols.length];
-      gb.fillStyle = i % 2 ? "#cecece" : "#565656";
-      if (i % 5 === 0) {
-        gc.strokeStyle = cols[i % cols.length]; gc.lineWidth = 3; gc.lineCap = "round";
-        gc.beginPath(); gc.arc(0, 0, len * 0.35, 0, Math.PI * 1.35); gc.stroke();
-        gb.strokeStyle = "#dcdcdc"; gb.lineWidth = 3;
-        gb.beginPath(); gb.arc(0, 0, len * 0.35, 0, Math.PI * 1.35); gb.stroke();
-      } else {
-        gc.beginPath(); gc.ellipse(0, 0, len * 0.55, 2.4 + R() * 3.6, 0, 0, Math.PI * 2); gc.fill();
-        gb.beginPath(); gb.ellipse(0, 0, len * 0.55, 2.4 + R() * 3.6, 0, 0, Math.PI * 2); gb.fill();
-      }
-      gc.restore(); gb.restore();
+      gc.beginPath(); gc.arc(x, y, r, 0, Math.PI * 2); gc.fill();
+      const hv = Math.floor(85 + R() * 135);
+      gh.fillStyle = `rgb(${hv},${hv},${hv})`;
+      gh.beginPath(); gh.arc(x, y, r, 0, Math.PI * 2); gh.fill();
     }
-  }, rep);
+    // Fine curled wood-shaving fibers
+    for (let i = 0; i < 950; i++) {
+      const x = R() * W, y = R() * H, ang = R() * Math.PI * 2, len = 4 + R() * 9;
+      gc.save(); gc.translate(x, y); gc.rotate(ang);
+      gh.save(); gh.translate(x, y); gh.rotate(ang);
+      gc.fillStyle = cols[(i + 2) % cols.length];
+      gc.fillRect(-len * 0.5, -1.1, len, 2.2);
+      gh.fillStyle = i % 2 ? "#dadada" : "#686868";
+      gh.fillRect(-len * 0.5, -1.1, len, 2.2);
+      ga.fillStyle = i % 3 ? "#ffffff" : "#dfdfdf";
+      ga.fillRect(-len * 0.4, -1, len * 0.8, 2);
+      gc.restore(); gh.restore();
+    }
+  }, rep, 3.0);
 }
 
 /** Insulation test materials: bhusa (golden wheat straw), bhusi (rice husk), koyla (crushed coal dust) */
-export function testMediumPair(kind: "bhusa" | "bhusi" | "koyla") {
-  return cachedPair(`med_${kind}`, 512, 512, (gc, gb, W, H) => {
+export function testMediumPair(kind: "bhusa" | "bhusi" | "koyla"): PBRTexSet {
+  return cachedPBR(`med2_${kind}`, 512, 512, (gc, gh, gr, _ga, W, H) => {
     const R = rnd(kind === "bhusa" ? 101 : kind === "bhusi" ? 202 : 303);
+    gr.fillStyle = kind === "koyla" ? "#d6d6d6" : "#ececec"; gr.fillRect(0, 0, W, H);
     if (kind === "bhusa") {
       gc.fillStyle = "#c99e3c"; gc.fillRect(0, 0, W, H);
-      for (let i = 0; i < 950; i++) {
-        const x = R() * W, y = R() * H, a = R() * Math.PI * 2, len = 18 + R() * 34;
+      for (let i = 0; i < 1100; i++) {
+        const x = R() * W, y = R() * H, a = R() * Math.PI * 2, len = 14 + R() * 28;
         gc.strokeStyle = i % 3 === 0 ? "#edd272" : i % 2 ? "#b88a28" : "#8c6419";
-        gc.lineWidth = 2.6 + R() * 2.2;
+        gc.lineWidth = 2.0 + R() * 1.8;
         gc.beginPath(); gc.moveTo(x, y); gc.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); gc.stroke();
-        gb.strokeStyle = i % 2 ? "#d0d0d0" : "#545454"; gb.lineWidth = 3;
-        gb.beginPath(); gb.moveTo(x, y); gb.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); gb.stroke();
+        gh.strokeStyle = i % 2 ? "#d0d0d0" : "#545454"; gh.lineWidth = 2.5;
+        gh.beginPath(); gh.moveTo(x, y); gh.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); gh.stroke();
       }
     } else if (kind === "bhusi") {
       gc.fillStyle = "#a67d46"; gc.fillRect(0, 0, W, H);
-      for (let i = 0; i < 1400; i++) {
+      for (let i = 0; i < 1800; i++) {
         const x = R() * W, y = R() * H, a = R() * Math.PI * 2;
         gc.save(); gc.translate(x, y); gc.rotate(a);
         gc.fillStyle = i % 3 === 0 ? "#cfa96a" : i % 2 ? "#8c6430" : "#6b4a20";
-        gc.beginPath(); gc.ellipse(0, 0, 7 + R() * 6, 3 + R() * 2, 0, 0, Math.PI * 2); gc.fill();
+        gc.beginPath(); gc.ellipse(0, 0, 5 + R() * 4, 2 + R() * 1.5, 0, 0, Math.PI * 2); gc.fill();
         gc.restore();
-        gb.fillStyle = i % 2 ? "#c4c4c4" : "#505050";
-        gb.beginPath(); gb.arc(x, y, 4.5, 0, Math.PI * 2); gb.fill();
+        gh.fillStyle = i % 2 ? "#c4c4c4" : "#505050";
+        gh.beginPath(); gh.arc(x, y, 3.5, 0, Math.PI * 2); gh.fill();
       }
     } else {
       gc.fillStyle = "#26282e"; gc.fillRect(0, 0, W, H);
-      for (let i = 0; i < 900; i++) {
-        const x = R() * W, y = R() * H, r = 3 + R() * 9;
+      for (let i = 0; i < 1100; i++) {
+        const x = R() * W, y = R() * H, r = 2.5 + R() * 7;
         gc.fillStyle = i % 3 === 0 ? "#3c404a" : i % 2 ? "#1c1e24" : "#4b4f5a";
         gc.beginPath(); gc.moveTo(x - r, y); gc.lineTo(x + r * 0.3, y - r); gc.lineTo(x + r, y + r * 0.4); gc.lineTo(x - r * 0.4, y + r); gc.closePath(); gc.fill();
-        gb.fillStyle = i % 2 ? "#d6d6d6" : "#3a3a3a";
-        gb.beginPath(); gb.arc(x, y, r * 0.85, 0, Math.PI * 2); gb.fill();
+        gh.fillStyle = i % 2 ? "#d6d6d6" : "#3a3a3a";
+        gh.beginPath(); gh.arc(x, y, r * 0.8, 0, Math.PI * 2); gh.fill();
       }
     }
-  }, [2, 2]);
+  }, [2, 2], 2.5);
 }
 
-/** Weathered harbor cobblestones / tropical earth / colonial plaster / brick masonry */
-export function masonryPair(kind: "cobble" | "sand" | "plaster" | "brick", base = "#8c8276", seed = 7, rep: [number, number] = [4, 4]) {
-  return cachedPair(`mas_${kind}_${base}_${seed}`, 512, 512, (gc, gb, W, H) => {
+/** Crisp weathered masonry / cobblestones / stucco plaster (no blurry blotches!) with tangent normal + roughness maps */
+export function masonryPair(kind: "cobble" | "sand" | "plaster" | "brick", base = "#8c8276", seed = 7, rep: [number, number] = [4, 4]): PBRTexSet {
+  return cachedPBR(`mas2_${kind}_${base}_${seed}`, 512, 512, (gc, gh, gr, ga, W, H) => {
     const R = rnd(seed * 47 + 9);
     const bc = new THREE.Color(base);
-    gc.fillStyle = base;
-    gc.fillRect(0, 0, W, H);
+    gc.fillStyle = base; gc.fillRect(0, 0, W, H);
+    gr.fillStyle = "#e6e6e6"; gr.fillRect(0, 0, W, H);
 
     if (kind === "cobble" || kind === "brick") {
       const rows = kind === "brick" ? 8 : 6, cols = kind === "brick" ? 4 : 6;
       const bh = H / rows, bw = W / cols;
       gc.fillStyle = "#3f3832"; gc.fillRect(0, 0, W, H);
-      gb.fillStyle = "#383838"; gb.fillRect(0, 0, W, H);
+      gh.fillStyle = "#303030"; gh.fillRect(0, 0, W, H);
+      ga.fillStyle = "#6e6e6e"; ga.fillRect(0, 0, W, H);
       for (let r = 0; r < rows; r++) {
         const off = (r % 2) * (bw * 0.5);
         for (let c = -1; c <= cols; c++) {
-          const st = bc.clone().offsetHSL((R() - 0.5) * 0.02, (R() - 0.5) * 0.08, (R() - 0.5) * 0.12);
+          const st = bc.clone().offsetHSL((R() - 0.5) * 0.015, (R() - 0.5) * 0.06, (R() - 0.5) * 0.09);
           const x = c * bw + off + 4, y = r * bh + 4, w = bw - 8, h = bh - 8;
           gc.fillStyle = `#${st.getHexString()}`;
-          gc.beginPath(); gc.roundRect(x, y, w, h, kind === "cobble" ? 14 : 4); gc.fill();
-          gc.strokeStyle = "rgba(255,250,240,0.20)"; gc.lineWidth = 2; gc.stroke();
-          gb.fillStyle = "#cfcfcf";
-          gb.beginPath(); gb.roundRect(x + 2, y + 2, w - 4, h - 4, kind === "cobble" ? 12 : 3); gb.fill();
+          gc.beginPath(); gc.roundRect(x, y, w, h, kind === "cobble" ? 12 : 4); gc.fill();
+          gc.strokeStyle = "rgba(255,250,240,0.18)"; gc.lineWidth = 2; gc.stroke();
+          gh.fillStyle = "#d0d0d0";
+          gh.beginPath(); gh.roundRect(x + 2, y + 2, w - 4, h - 4, kind === "cobble" ? 10 : 3); gh.fill();
+          ga.fillStyle = "#ffffff";
+          ga.beginPath(); ga.roundRect(x + 2, y + 2, w - 4, h - 4, kind === "cobble" ? 10 : 3); ga.fill();
         }
       }
     } else if (kind === "plaster") {
-      for (let i = 0; i < 65; i++) {
-        const col = bc.clone().offsetHSL((R() - 0.5) * 0.02, (R() - 0.5) * 0.08, (R() - 0.5) * 0.09);
-        const x = R() * W, y = R() * H, r = Math.max(8, 28 + R() * 72);
-        const gr = gc.createRadialGradient(x, y, 4, x, y, r);
-        gr.addColorStop(0, `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},0.42)`);
-        gr.addColorStop(1, "rgba(0,0,0,0)");
-        gc.fillStyle = gr; gc.fillRect(0, 0, W, H);
+      // Crisp fine lime-stucco troweled micro-grit + subtle vertical rain streaks (NO huge blurry radial dots!)
+      for (let i = 0; i < 3600; i++) {
+        const x = R() * W, y = R() * H, r = 0.8 + R() * 2.0;
+        const v = bc.clone().offsetHSL(0, 0, (R() - 0.5) * 0.07);
+        gc.fillStyle = `#${v.getHexString()}`;
+        gc.fillRect(x, y, r, r);
+        const hv = Math.floor(110 + R() * 44);
+        gh.fillStyle = `rgb(${hv},${hv},${hv})`;
+        gh.fillRect(x, y, r, r);
       }
-      gc.strokeStyle = "rgba(55,40,24,0.22)"; gc.lineWidth = 2;
-      for (let i = 0; i < 8; i++) {
+      // Subtle trowel curves & thin hairlines
+      gc.strokeStyle = "rgba(70,52,32,0.16)"; gc.lineWidth = 1.6;
+      for (let i = 0; i < 14; i++) {
         let x = R() * W, y = R() * H;
         gc.beginPath(); gc.moveTo(x, y);
-        for (let k = 0; k < 5; k++) { x += (R() - 0.5) * 26; y += 14 + R() * 20; gc.lineTo(x, y); }
-        gc.stroke();
+        gh.strokeStyle = "#767676"; gh.lineWidth = 1.5; gh.beginPath(); gh.moveTo(x, y);
+        for (let k = 0; k < 4; k++) { x += (R() - 0.5) * 24; y += 16 + R() * 18; gc.lineTo(x, y); gh.lineTo(x, y); }
+        gc.stroke(); gh.stroke();
       }
     } else {
-      // Sandy tropical / wet dock earth
-      for (let i = 0; i < 750; i++) {
-        const x = R() * W, y = R() * H, r = 1 + R() * 3.0;
-        const c = bc.clone().offsetHSL((R() - 0.5) * 0.02, (R() - 0.5) * 0.08, (R() - 0.5) * 0.14);
+      for (let i = 0; i < 1800; i++) {
+        const x = R() * W, y = R() * H, r = 0.9 + R() * 2.4;
+        const c = bc.clone().offsetHSL((R() - 0.5) * 0.015, (R() - 0.5) * 0.06, (R() - 0.5) * 0.10);
         gc.fillStyle = `#${c.getHexString()}`;
         gc.beginPath(); gc.arc(x, y, r, 0, Math.PI * 2); gc.fill();
-        gb.fillStyle = i % 2 ? "#bdbdbd" : "#565656";
-        gb.beginPath(); gb.arc(x, y, r, 0, Math.PI * 2); gb.fill();
+        gh.fillStyle = i % 2 ? "#c2c2c2" : "#5e5e5e";
+        gh.beginPath(); gh.arc(x, y, r, 0, Math.PI * 2); gh.fill();
       }
     }
-  }, rep);
+  }, rep, 2.2);
 }
 
 /** Hammered iron / brass / gold coin / brushed metal relief */
-export function metalPair(base = "#b88a34", wear = "#5e4318", seed = 21) {
-  return cachedPair(`met_${base}_${wear}_${seed}`, 512, 512, (gc, gb, W, H) => {
+export function metalPair(base = "#b88a34", wear = "#5e4318", seed = 21): PBRTexSet {
+  return cachedPBR(`met2_${base}_${wear}_${seed}`, 512, 512, (gc, gh, gr, _ga, W, H) => {
     const R = rnd(seed * 53 + 7);
     gc.fillStyle = base; gc.fillRect(0, 0, W, H);
-    for (let i = 0; i < 90; i++) {
-      const x = R() * W, y = R() * H, r = Math.max(6, 10 + R() * 26);
-      const gr = gc.createRadialGradient(x, y, 2, x, y, r);
-      gr.addColorStop(0, i % 3 === 0 ? "rgba(255,248,215,0.34)" : "rgba(40,40,48,0.26)");
-      gr.addColorStop(1, "rgba(0,0,0,0)");
-      gc.fillStyle = gr; gc.beginPath(); gc.arc(x, y, r, 0, Math.PI * 2); gc.fill();
-      gb.fillStyle = i % 2 ? "rgba(205,205,205,0.35)" : "rgba(65,65,65,0.35)";
-      gb.beginPath(); gb.arc(x, y, r * 0.8, 0, Math.PI * 2); gb.fill();
+    gr.fillStyle = "#525252"; gr.fillRect(0, 0, W, H);
+    for (let i = 0; i < 110; i++) {
+      const x = R() * W, y = R() * H, r = Math.max(5, 8 + R() * 22);
+      const grd = gc.createRadialGradient(x, y, 2, x, y, r);
+      grd.addColorStop(0, i % 3 === 0 ? "rgba(255,248,215,0.28)" : "rgba(40,40,48,0.20)");
+      grd.addColorStop(1, "rgba(0,0,0,0)");
+      gc.fillStyle = grd; gc.beginPath(); gc.arc(x, y, r, 0, Math.PI * 2); gc.fill();
+      gh.fillStyle = i % 2 ? "rgba(195,195,195,0.35)" : "rgba(75,75,75,0.35)";
+      gh.beginPath(); gh.arc(x, y, r * 0.8, 0, Math.PI * 2); gh.fill();
     }
-    const wc = new THREE.Color(wear);
-    for (let i = 0; i < 20; i++) {
-      const x = R() * W, y = R() * H, r = Math.max(8, 14 + R() * 30);
-      const gr = gc.createRadialGradient(x, y, 2, x, y, r);
-      gr.addColorStop(0, `rgba(${Math.round(wc.r * 255)},${Math.round(wc.g * 255)},${Math.round(wc.b * 255)},0.38)`);
-      gr.addColorStop(1, "rgba(0,0,0,0)");
-      gc.fillStyle = gr; gc.fillRect(0, 0, W, H);
-    }
-  }, [1, 1]);
+  }, [1, 1], 2.0);
 }
 
-/** Realistic human skin CanvasTexture with warm cheek blush & pores */
-export function skinPair(base = "#d99e77", seed = 3) {
-  return cachedPair(`skin3d_${base}_${seed}`, 512, 512, (gc, gb, W, H) => {
+/** Warm clean human skin PBR (subtle cheek warmth & fine skin pores, ZERO dark blotches!) */
+export function skinPair(base = "#d99e77", seed = 3): PBRTexSet {
+  return cachedPBR(`skin3d2_${base}_${seed}`, 512, 512, (gc, gh, gr, _ga, W, H) => {
     const R = rnd(seed * 31 + 5);
-    const bc = new THREE.Color(base);
     gc.fillStyle = base; gc.fillRect(0, 0, W, H);
+    gr.fillStyle = "#9e9e9e"; gr.fillRect(0, 0, W, H); // soft ~0.62 roughness
     const cheek = gc.createRadialGradient(W * 0.5, H * 0.54, W * 0.04, W * 0.5, H * 0.54, W * 0.36);
-    cheek.addColorStop(0, "rgba(220,105,82,0.18)");
+    cheek.addColorStop(0, "rgba(220,108,86,0.16)");
     cheek.addColorStop(1, "rgba(0,0,0,0)");
     gc.fillStyle = cheek; gc.fillRect(0, 0, W, H);
-    for (let i = 0; i < 42; i++) {
-      const c = bc.clone().offsetHSL((R() - 0.5) * 0.015, (R() - 0.5) * 0.05, (R() - 0.5) * 0.05);
-      const x = R() * W, y = R() * H, r = Math.max(6, 16 + R() * 48);
-      const gr = gc.createRadialGradient(x, y, 2, x, y, r);
-      gr.addColorStop(0, `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},0.24)`);
-      gr.addColorStop(1, "rgba(0,0,0,0)");
-      gc.fillStyle = gr; gc.fillRect(0, 0, W, H);
+    gh.fillStyle = "#808080"; gh.fillRect(0, 0, W, H);
+    for (let i = 0; i < 900; i++) {
+      gh.fillStyle = i % 2 ? "#888888" : "#787878";
+      gh.fillRect(R() * W, R() * H, 1.5, 1.5);
     }
-    gb.fillStyle = "#828282"; gb.fillRect(0, 0, W, H);
-    for (let i = 0; i < 360; i++) {
-      gb.fillStyle = i % 2 ? "#8c8c8c" : "#767676";
-      gb.fillRect(R() * W, R() * H, 2, 2);
-    }
-  }, [1, 1]);
+  }, [1, 1], 1.1);
 }
 
-/** Dog short fur or shark counter-shaded skin texture + bump */
-export function animalCoatPair(kind: "dog" | "shark", seed = 15) {
-  return cachedPair(`ani_${kind}_${seed}`, 512, 512, (gc, gb, W, H) => {
+/** Directional brushed dog coat OR sleek counter-shaded marine shark PBR */
+export function animalCoatPair(kind: "dog" | "shark", seed = 15): PBRTexSet {
+  return cachedPBR(`ani2_${kind}_${seed}`, 512, 512, (gc, gh, gr, _ga, W, H) => {
     const R = rnd(seed * 79 + 11);
     if (kind === "dog") {
-      gc.fillStyle = "#c98b44"; gc.fillRect(0, 0, W, H);
-      const cols = ["#a86a29", "#d9a259", "#e8be7a", "#784819"];
-      for (let i = 0; i < 1600; i++) {
-        const x = R() * W, y = R() * H, l = 8 + R() * 16;
-        gc.strokeStyle = cols[i % cols.length]; gc.lineWidth = 2.2;
-        gc.beginPath(); gc.moveTo(x, y); gc.lineTo(x + l, y + (R() - 0.5) * 6); gc.stroke();
-        gb.strokeStyle = i % 2 ? "#c2c2c2" : "#565656"; gb.lineWidth = 2;
-        gb.beginPath(); gb.moveTo(x, y); gb.lineTo(x + l, y); gb.stroke();
+      gc.fillStyle = "#cc8f4a"; gc.fillRect(0, 0, W, H);
+      gr.fillStyle = "#e0e0e0"; gr.fillRect(0, 0, W, H); // matte ~0.88 fur
+      const cols = ["#a6692b", "#d9a259", "#e6bc78", "#855220"];
+      for (let i = 0; i < 2800; i++) {
+        const x = R() * W, y = R() * H, l = 7 + R() * 14;
+        gc.strokeStyle = cols[i % cols.length]; gc.lineWidth = 1.6;
+        gc.beginPath(); gc.moveTo(x, y); gc.lineTo(x + l, y + (R() - 0.5) * 4); gc.stroke();
+        gh.strokeStyle = i % 2 ? "#c2c2c2" : "#5e5e5e"; gh.lineWidth = 1.6;
+        gh.beginPath(); gh.moveTo(x, y); gh.lineTo(x + l, y); gh.stroke();
       }
     } else {
-      const gr = gc.createLinearGradient(0, 0, 0, H);
-      gr.addColorStop(0, "#2f4a62");
-      gr.addColorStop(0.58, "#5c7d99");
-      gr.addColorStop(0.75, "#dfe8ef");
-      gr.addColorStop(1, "#f2f6fa");
-      gc.fillStyle = gr; gc.fillRect(0, 0, W, H);
+      gr.fillStyle = "#595959"; gr.fillRect(0, 0, W, H); // slick wet shark skin ~0.35
+      const grd = gc.createLinearGradient(0, 0, 0, H);
+      grd.addColorStop(0, "#2f4a62");
+      grd.addColorStop(0.58, "#5c7d99");
+      grd.addColorStop(0.75, "#dfe8ef");
+      grd.addColorStop(1, "#f2f6fa");
+      gc.fillStyle = grd; gc.fillRect(0, 0, W, H);
       gc.strokeStyle = "#1a2a38"; gc.lineWidth = 6;
       for (let k = 0; k < 5; k++) {
         const gx = W * (0.28 + k * 0.045);
         gc.beginPath(); gc.moveTo(gx, H * 0.36); gc.lineTo(gx - 8, H * 0.62); gc.stroke();
       }
     }
-  }, [1, 1]);
+  }, [1, 1], 2.2);
 }

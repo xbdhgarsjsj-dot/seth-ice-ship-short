@@ -1,6 +1,5 @@
-// Fast single-PMREM HDR sky + dynamic time-of-day lighting for seth_ice_ship.
-// Uses kit `skyBlend` cleanly (NO duplicate RGBELoader/PMREM loops!) so WebGL mount finishes in < 15 s!
-// Supports continuous sun->sunset (Hot Island), moon->dawn (Jail), rapid Sun+Moon spin (Voyage) & Calcutta twilight.
+// Fast single-PMREM HDR sky + 3-point key/hemisphere/rim lighting + FogExp2 atmosphere for seth_ice_ship.
+// Preserves kit `skyBlend` (envFrom: 0) + centers sky dome on cam + adds subtle rim backlight & PCFSoftShadowMap bias.
 import * as THREE from "three";
 import { mountLight, palette, skyBlend, type Light, type SkyBlend } from "../../kit/light";
 
@@ -19,89 +18,91 @@ type MoodDef = {
   sun: [number, number, number];
   strength: number;
   fill: number;
+  rim: number;
+  rimCol: string;
   env: number;
   bg: number;
   warm: string;
   skyCol: string;
   groundCol: string;
   soft: number;
-  fog: [number, number];
+  fogExp: number;
   fogColor: string;
   halo: number;
   skyTop: string;
   horizon: string;
-  storm?: boolean;
 };
 
 export const MOODS: Record<MoodKey, MoodDef> = {
   harbor_noon: {
     hdr: "sky/kloppenheim_06_puresky_2k.hdr",
     sun: [-0.55, 0.72, 0.42],
-    strength: 3.1, fill: 0.72, env: 0.56, bg: 1.0,
-    warm: "#fff4de", skyCol: "#8ab8f5", groundCol: "#b89c78", soft: 1.6,
-    fog: [22, 175], fogColor: "#c8dff6", halo: 1.0,
+    strength: 3.0, fill: 0.76, rim: 1.05, rimCol: "#cfe6ff", env: 0.95, bg: 1.0,
+    warm: "#fff2d9", skyCol: "#8ab8f5", groundCol: "#b89c78", soft: 2.2,
+    fogExp: 0.0046, fogColor: "#c8dff6", halo: 0.9,
     skyTop: "#2f6db8", horizon: "#cde2f7",
   },
   pond_dawn: {
     hdr: "sky/spruit_sunrise_2k.hdr",
     sun: [-0.45, 0.34, -0.82],
-    strength: 2.8, fill: 0.85, env: 0.65, bg: 0.96,
-    warm: "#ffe0b2", skyCol: "#8caee6", groundCol: "#c2d4e8", soft: 1.8,
-    fog: [24, 165], fogColor: "#d6dff0", halo: 1.25,
+    strength: 2.7, fill: 0.86, rim: 1.15, rimCol: "#b5d6ff", env: 1.05, bg: 0.96,
+    warm: "#ffdfb0", skyCol: "#8caee6", groundCol: "#c2d4e8", soft: 2.4,
+    fogExp: 0.0058, fogColor: "#d6dff0", halo: 1.1,
     skyTop: "#426ba8", horizon: "#ffe2c2",
   },
   island_sun: {
     hdr: "sky/kloppenheim_06_puresky_2k.hdr",
     sun: [-0.32, 0.86, 0.38],
-    strength: 3.4, fill: 0.70, env: 0.55, bg: 1.02,
-    warm: "#fff0cc", skyCol: "#70b6f5", groundCol: "#d9b984", soft: 1.5,
-    fog: [26, 185], fogColor: "#cae6f8", halo: 1.15,
+    strength: 3.25, fill: 0.74, rim: 1.0, rimCol: "#cce8ff", env: 0.98, bg: 1.02,
+    warm: "#ffefca", skyCol: "#70b6f5", groundCol: "#d9b984", soft: 2.1,
+    fogExp: 0.0042, fogColor: "#cae6f8", halo: 1.0,
     skyTop: "#1f7ad1", horizon: "#e2f0fa",
   },
   jail_night: {
     hdr: "sky/rogland_moonlit_night_2k.hdr",
     sun: [0.35, 0.48, -0.78],
-    strength: 1.85, fill: 0.95, env: 0.68, bg: 0.78,
-    warm: "#c4d8ff", skyCol: "#5e7fb8", groundCol: "#3d342d", soft: 2.2,
-    fog: [14, 90], fogColor: "#33476b", halo: 0.45,
+    strength: 1.85, fill: 0.95, rim: 1.25, rimCol: "#82b4ff", env: 0.95, bg: 0.78,
+    warm: "#c4d8ff", skyCol: "#5e7fb8", groundCol: "#3d342d", soft: 2.5,
+    fogExp: 0.014, fogColor: "#33476b", halo: 0.45,
     skyTop: "#162646", horizon: "#364f78",
   },
   godown_day: {
     hdr: "sky/kloppenheim_06_puresky_2k.hdr",
     sun: [0.48, 0.74, 0.46],
-    strength: 3.0, fill: 0.76, env: 0.58, bg: 0.96,
-    warm: "#fff1d4", skyCol: "#82b2f0", groundCol: "#b59668", soft: 1.6,
-    fog: [22, 175], fogColor: "#d6e5f5", halo: 0.95,
+    strength: 2.9, fill: 0.78, rim: 0.95, rimCol: "#cfe4ff", env: 0.95, bg: 0.96,
+    warm: "#fff0d2", skyCol: "#82b2f0", groundCol: "#b59668", soft: 2.2,
+    fogExp: 0.0048, fogColor: "#d6e5f5", halo: 0.85,
     skyTop: "#306eb8", horizon: "#dbe7f5",
   },
   voyage_cycle: {
     hdr: "sky/spruit_sunrise_2k.hdr",
     sun: [0.5, 0.6, -0.6],
-    strength: 3.1, fill: 0.80, env: 0.62, bg: 0.98,
-    warm: "#ffdfaa", skyCol: "#6b9be0", groundCol: "#527aa3", soft: 1.6,
-    fog: [28, 210], fogColor: "#b8d2ec", halo: 1.15,
+    strength: 2.95, fill: 0.82, rim: 1.15, rimCol: "#b8daff", env: 1.05, bg: 0.98,
+    warm: "#ffdfaa", skyCol: "#6b9be0", groundCol: "#527aa3", soft: 2.2,
+    fogExp: 0.0042, fogColor: "#b8d2ec", halo: 1.05,
     skyTop: "#275c9e", horizon: "#f5d7b0",
   },
   cutaway_hold: {
     hdr: "sky/spruit_sunrise_2k.hdr",
     sun: [0.35, 0.65, 0.66],
-    strength: 2.35, fill: 1.05, env: 0.70, bg: 0.45,
-    warm: "#ffd596", skyCol: "#6c8cc4", groundCol: "#705336", soft: 2.0,
-    fog: [18, 95], fogColor: "#3e2c22", halo: 0.25,
+    strength: 2.35, fill: 1.05, rim: 1.10, rimCol: "#82dcff", env: 1.0, bg: 0.45,
+    warm: "#ffd596", skyCol: "#6c8cc4", groundCol: "#705336", soft: 2.4,
+    fogExp: 0.012, fogColor: "#3e2c22", halo: 0.25,
     skyTop: "#2b2019", horizon: "#4f3728",
   },
   calcutta_sunset: {
     hdr: "sky/spruit_sunrise_2k.hdr",
     sun: [-0.62, 0.28, -0.73],
-    strength: 2.95, fill: 0.88, env: 0.66, bg: 0.95,
-    warm: "#ffba6a", skyCol: "#7a98d4", groundCol: "#a87a56", soft: 2.0,
-    fog: [24, 175], fogColor: "#f0c292", halo: 1.35,
+    strength: 2.85, fill: 0.90, rim: 1.25, rimCol: "#b6d8ff", env: 1.12, bg: 0.95,
+    warm: "#ffb868", skyCol: "#7a98d4", groundCol: "#a87a56", soft: 2.4,
+    fogExp: 0.0055, fogColor: "#f0c292", halo: 1.2,
     skyTop: "#4d5994", horizon: "#ffbe7a",
   },
 };
 
 export interface SethLights {
   light: Light;
+  rimLight: THREE.DirectionalLight;
   sky: SkyBlend | null;
   sunMesh: THREE.Mesh;
   moonMesh: THREE.Mesh;
@@ -111,9 +112,9 @@ export interface SethLights {
     mood: MoodKey,
     cam: THREE.Camera,
     opts?: {
-      sunsetMix?: number;     // 0 -> 1 in S11_island_melt
-      dawnMix?: number;       // 0 -> 1 in S14_jail_morning
-      celestialPhase?: number; // rad/cycle in S22_sea_timelapse
+      sunsetMix?: number;
+      dawnMix?: number;
+      celestialPhase?: number;
     },
   ) => { sun: THREE.Vector3; sunCol: THREE.Color };
 }
@@ -144,9 +145,19 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
     sun: P0.sun, strength: P0.strength, fill: P0.fill, map: 2048,
     warm: P0.warm, soft: P0.soft, skyCol: P0.skyCol, groundCol: P0.groundCol,
   });
-  scene.fog = new THREE.Fog(new THREE.Color(P0.fogColor), P0.fog[0], P0.fog[1]);
+  gl.shadowMap.type = THREE.PCFSoftShadowMap;
+  light.sun.shadow.bias = -0.0005;
+  light.sun.shadow.normalBias = 0.018;
 
-  // Fast sky dome tinted per mood (blended smoothly over HDRI background)
+  // 3rd light in 3-point outdoor setup: subtle cool sky/edge separation rim backlight
+  const rimLight = new THREE.DirectionalLight("#cfe6ff", P0.rim);
+  rimLight.castShadow = false;
+  scene.add(rimLight, rimLight.target);
+
+  // Exponential atmospheric depth matching horizon
+  const fogExp = new THREE.FogExp2(new THREE.Color(P0.fogColor), P0.fogExp);
+  scene.fog = fogExp;
+
   const skyDomeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -155,7 +166,7 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
     uniforms: {
       uTop: { value: new THREE.Color(P0.skyTop) },
       uHor: { value: new THREE.Color(P0.horizon) },
-      uAlpha: { value: 0.48 },
+      uAlpha: { value: 0.36 },
     },
     vertexShader: "varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w; }",
     fragmentShader: `
@@ -171,7 +182,6 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
   domeOverlay.frustumCulled = false;
   scene.add(domeOverlay);
 
-  // Visible Sun & Moon globes (orbit rapidly across sky in S22 sea time-lapse!)
   const sunMesh = new THREE.Mesh(
     new THREE.SphereGeometry(16, 20, 16),
     new THREE.MeshBasicMaterial({ color: "#fff2a8", fog: false, toneMapped: false }),
@@ -199,13 +209,12 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
     "sky/rogland_moonlit_night_2k.hdr",
   ];
 
-  const cTop = new THREE.Color(), cHor = new THREE.Color(), cWarm = new THREE.Color(), cSky = new THREE.Color(), cFog = new THREE.Color();
+  const cTop = new THREE.Color(), cHor = new THREE.Color(), cWarm = new THREE.Color(), cSky = new THREE.Color(), cFog = new THREE.Color(), cRim = new THREE.Color();
 
   const out: SethLights = {
-    light, sky: null, sunMesh, moonMesh, halo,
+    light, rimLight, sky: null, sunMesh, moonMesh, halo,
     load: async (sf) => {
       urlOf = sf;
-      // Only compute PMREM once (envFrom: 0) — avoids triple HDR slowdown on SwANGLE!
       sky = await skyBlend(scene, gl, uniqueHdrs.map(sf), { envCap: 3, envFrom: 0 });
       out.sky = sky;
     },
@@ -220,13 +229,15 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
       cWarm.set(A.warm);
       cSky.set(A.skyCol);
       cFog.set(A.fogColor);
+      cRim.set(A.rimCol);
       let strength = A.strength;
       let fill = A.fill;
+      let rim = A.rim;
       let bg = A.bg;
       let env = A.env;
       let haloA = A.halo;
+      let density = A.fogExp;
 
-      // Smooth dynamic transitions within locked time-lapse / jail shots!
       if (mood === "island_sun" && (opts.sunsetMix ?? 0) > 0.001) {
         const k = Math.min(1, opts.sunsetMix!);
         sun.set(-0.32 - 0.35 * k, 0.86 - 0.64 * k, -0.38 - 0.35 * k).normalize();
@@ -234,6 +245,7 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
         cHor.lerp(new THREE.Color("#ff9c54"), k);
         cWarm.lerp(new THREE.Color("#ff9950"), k);
         cFog.lerp(new THREE.Color("#f2a46b"), k);
+        cRim.lerp(new THREE.Color("#ffbe88"), k * 0.6);
         strength = A.strength * (1 - 0.16 * k);
         hdrB = "sky/spruit_sunrise_2k.hdr";
         mixK = k * 0.85;
@@ -249,7 +261,6 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
         hdrB = "sky/spruit_sunrise_2k.hdr";
         mixK = k;
       } else if (mood === "voyage_cycle" && opts.celestialPhase !== undefined) {
-        // Spinning Sun -> Moon -> Sun across horizon!
         const ph = opts.celestialPhase;
         const sy = Math.sin(ph);
         const sx = Math.cos(ph);
@@ -260,9 +271,9 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
         cWarm.set("#ffe6b0").lerp(new THREE.Color("#a8c8ff"), nightK);
         cSky.set("#7ab0f2").lerp(new THREE.Color("#4f74b5"), nightK);
         cFog.set("#cde0f5").lerp(new THREE.Color("#263d66"), nightK);
-        strength = 3.2 - 1.45 * nightK;
+        strength = 3.0 - 1.35 * nightK;
         bg = 1.0 - 0.45 * nightK;
-        env = 0.62 - 0.12 * nightK;
+        env = 1.05 - 0.25 * nightK;
         hdrB = nightK > 0.5 ? "sky/rogland_moonlit_night_2k.hdr" : "sky/kloppenheim_06_puresky_2k.hdr";
         mixK = nightK;
 
@@ -283,10 +294,17 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
       light.sky.color.copy(cSky);
       light.sky.groundColor.set(A.groundCol);
       light.sky.intensity = fill;
+
+      // Position cool rim backlight behind scene subjects relative to sun
+      rimLight.color.copy(cRim);
+      rimLight.intensity = rim;
+      rimLight.position.copy(cam.position).add(new THREE.Vector3(-sun.x * 24, 14, -Math.abs(sun.z) * 24 - 18));
+
       scene.environmentIntensity = env;
 
-      const f = scene.fog as THREE.Fog;
-      f.color.copy(cFog); f.near = A.fog[0]; f.far = A.fog[1];
+      const f = scene.fog as THREE.FogExp2;
+      f.color.copy(cFog);
+      f.density = density;
 
       if (sky) {
         sky.dome.position.copy(cam.position);
@@ -300,13 +318,13 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
 
       halo.visible = haloA > 0.15;
       halo.position.copy(cam.position).addScaledVector(sun, 600);
-      halo.scale.setScalar(105);
-      (halo.material as THREE.SpriteMaterial).opacity = Math.min(0.42, 0.25 * haloA);
+      halo.scale.setScalar(100);
+      (halo.material as THREE.SpriteMaterial).opacity = Math.min(0.40, 0.24 * haloA);
       (halo.material as THREE.SpriteMaterial).color.copy(cWarm);
 
       skyDomeMat.uniforms.uTop.value.copy(cTop);
       skyDomeMat.uniforms.uHor.value.copy(cHor);
-      skyDomeMat.uniforms.uAlpha.value = mood === "cutaway_hold" || mood === "jail_night" ? 0.72 : 0.42;
+      skyDomeMat.uniforms.uAlpha.value = mood === "cutaway_hold" || mood === "jail_night" ? 0.65 : 0.36;
 
       return { sun, sunCol: light.sun.color.clone() };
     },

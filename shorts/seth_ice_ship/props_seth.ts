@@ -1,19 +1,14 @@
-// High-detail textured 3D props, merchant ships, creatures & architectural sets for seth_ice_ship.
-// ZERO flat primitives, ZERO overlapping semi-transparent cloud discs, ZERO pirate skulls, ZERO rTop > rBot cones.
+// High-detail Lookdev 3D props: physical refracting ice, organic wet reflective puddles, soft layered clouds,
+// wood/plaster PBR houses, alpha-tested multi-layer trees, displaced sawdust mounds w/ InstancedMesh flakes & sculpted dog.
 import * as THREE from "three";
 import { Builder } from "../../kit/builder";
-import { paintedWood, paintedMetal, paintedStone } from "../../kit/painted_wood";
+import { paintedMetal, paintedStone, paintedWood } from "../../kit/painted_wood";
 import { Ropes, ropeMat } from "../../kit/rope";
 import { cloth, sailDrawing, type Cloth } from "../../kit/cloth";
-import { pbrSet, roundedBox } from "../../kit/materials";
+import { roundedBox } from "../../kit/materials";
 import {
-  animalCoatPair, cachedTex, fabricPair, icePair, masonryPair, metalPair, sawdustPair, testMediumPair,
+  animalCoatPair, cachedTex, frostIcePBR, masonryPair, metalPair, rnd, sawdustPair, woodPBRPair,
 } from "./tex_lib";
-
-const rnd = (s: number) => {
-  let st = (Math.abs(Math.floor(s)) % 2147483646) || 1;
-  return () => { st = (st * 16807) % 2147483647; return (st - 1) / 2147483646; };
-};
 
 const matCache = new Map<string, THREE.Material>();
 function onceMat<T extends THREE.Material>(k: string, fn: () => T): T {
@@ -22,7 +17,7 @@ function onceMat<T extends THREE.Material>(k: string, fn: () => T): T {
   return m as T;
 }
 
-/** Smooth wooden dock barrel with iron hoops & plank lid */
+/** Smooth wooden dock barrel with real wood PBR staves & brushed iron hoops */
 export function buildBarrel(h = 0.88, r = 0.34, tint = "#b57438", seed = 3): THREE.Group {
   const g = new THREE.Group();
   const prof: THREE.Vector2[] = [];
@@ -31,11 +26,15 @@ export function buildBarrel(h = 0.88, r = 0.34, tint = "#b57438", seed = 3): THR
     prof.push(new THREE.Vector2(r * (0.82 + 0.18 * Math.sin(u * Math.PI)), u * h));
   }
   const geo = new THREE.LatheGeometry(prof, 24);
-  const mStaves = paintedWood({ base: tint, width: 0.11, len: 0, grain: 1.4, seamWidth: 0.01, seed });
+  const wp = woodPBRPair(tint, seed, { rows: 10, rep: [2, 1] });
+  const mStaves = new THREE.MeshStandardMaterial({
+    map: wp.map, normalMap: wp.normalMap, normalScale: new THREE.Vector2(0.75, 0.75),
+    roughnessMap: wp.roughnessMap, aoMap: wp.aoMap, roughness: 0.78,
+  });
   const body = new THREE.Mesh(geo, mStaves);
   body.castShadow = true; body.receiveShadow = true;
   g.add(body);
-  const mIron = paintedMetal("#434b57", { rough: 0.4, metal: 0.35 });
+  const mIron = paintedMetal("#434b57", { rough: 0.38, metal: 0.45 });
   for (const f of [0.12, 0.32, 0.68, 0.88]) {
     const rr = r * (0.82 + 0.18 * Math.sin(f * Math.PI)) + 0.008;
     const hoop = new THREE.Mesh(new THREE.CylinderGeometry(rr, rr, 0.045, 24, 1, true), mIron);
@@ -45,36 +44,108 @@ export function buildBarrel(h = 0.88, r = 0.34, tint = "#b57438", seed = 3): THR
   return g;
 }
 
-/** Glistening crystal pond ice block (chiseled chamfer edges, bump relief, internal glow option) */
-export function buildIceBlock(w = 0.85, h = 0.72, d = 0.78, seed = 1): { group: THREE.Group; mat: THREE.MeshStandardMaterial } {
+/** Physically refractive crystal pond ice block (MeshPhysicalMaterial IOR 1.31 + beveled chipped vertices + frost maps) */
+export function buildIceBlock(w = 0.85, h = 0.72, d = 0.78, seed = 1): {
+  group: THREE.Group;
+  mat: THREE.MeshPhysicalMaterial;
+} {
   const g = new THREE.Group();
-  const ip = icePair(seed);
-  const mat = new THREE.MeshStandardMaterial({
-    map: ip.map,
-    bumpMap: ip.bump,
-    bumpScale: 0.012,
-    roughness: 0.16,
-    metalness: 0.06,
-    emissive: new THREE.Color("#45c4f5"),
-    emissiveIntensity: 0.08,
-  });
-  const mesh = new THREE.Mesh(roundedBox(w, h, d, 0.055), mat);
-  mesh.position.y = h / 2;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  g.add(mesh);
+  const fp = frostIcePBR(seed, [1, 1]);
 
-  // Chiseled pale frost cap highlights on top corners
-  const mFrost = onceMat("iceFrostCap", () => new THREE.MeshStandardMaterial({
-    color: "#ffffff", roughness: 0.45, emissive: "#b8f0ff", emissiveIntensity: 0.14,
-  }));
-  const cap = new THREE.Mesh(roundedBox(w * 0.88, 0.04, d * 0.88, 0.018), mFrost);
-  cap.position.y = h - 0.012;
-  g.add(cap);
+  const iceGeo = new THREE.BoxGeometry(w, h, d, 8, 8, 8);
+  const pos = iceGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+    const nx = vx / (w * 0.5 || 1), ny = vy / (h * 0.5 || 1), nz = vz / (d * 0.5 || 1);
+    // Subtle corner chamfer + natural hand-chiseled crystal ripples (keeps exact footprint intact!)
+    const bevel = Math.max(0, Math.abs(nx) + Math.abs(ny) + Math.abs(nz) - 2.3) * 0.014;
+    const chip = (Math.sin(vx * 7.2 + vy * 5.4 + seed) * Math.cos(vz * 6.3 + seed)) * 0.014;
+    pos.setXYZ(
+      i,
+      vx + chip - Math.sign(vx) * bevel,
+      vy + chip * 0.4 - Math.sign(vy) * bevel * 0.6,
+      vz + chip - Math.sign(vz) * bevel,
+    );
+  }
+  iceGeo.computeVertexNormals();
+
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color("#e8f7ff"),
+    transmission: 0.92,
+    opacity: 1.0,
+    transparent: true,
+    roughness: 0.12,
+    roughnessMap: fp.roughnessMap,
+    normalMap: fp.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    ior: 1.31,
+    thickness: 1.8,
+    attenuationColor: new THREE.Color("#6ecbff"),
+    attenuationDistance: 1.6,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.8,
+  });
+
+  const iceMesh = new THREE.Mesh(iceGeo, mat);
+  iceMesh.position.y = h / 2;
+  iceMesh.castShadow = true;
+  iceMesh.receiveShadow = true;
+  g.add(iceMesh);
   return { group: g, mat };
 }
 
-/** Gold coin stack & tumbling brass coins on wooden ledger tray (for Sikkon ka insert 7-9s & island melt) */
+/** Organic reflective melting water puddle (MeshPhysicalMaterial + animated ripple normalMap) */
+export function buildMeltPuddle(seed = 1, radiusBase = 0.85): {
+  mesh: THREE.Mesh;
+  updateRipple: (t: number) => void;
+} {
+  const shape = new THREE.Shape();
+  const pts = 28;
+  for (let i = 0; i < pts; i++) {
+    const angle = (i / pts) * Math.PI * 2;
+    const r = radiusBase + Math.sin(angle * 3 + seed * 1.7) * 0.16 + Math.cos(angle * 5 - seed * 2.3) * 0.09;
+    const px = Math.cos(angle) * r;
+    const py = Math.sin(angle) * r * 0.86;
+    if (i === 0) shape.moveTo(px, py);
+    else shape.lineTo(px, py);
+  }
+  shape.closePath();
+
+  const geo = new THREE.ShapeGeometry(shape, 28);
+  geo.rotateX(-Math.PI / 2);
+
+  // Separate cloned ripple normal texture per puddle instance so .offset animates cleanly
+  const baseNorm = frostIcePBR(seed + 40, [2, 2]).normalMap.clone();
+  baseNorm.needsUpdate = true;
+
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color("#0b1a24"),
+    roughness: 0.03,
+    metalness: 0.10,
+    transmission: 0.40,
+    transparent: true,
+    opacity: 0.84,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    normalMap: baseNorm,
+    normalScale: new THREE.Vector2(0.18, 0.18),
+    envMapIntensity: 2.5,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return {
+    mesh,
+    updateRipple: (t: number) => {
+      baseNorm.offset.set(t * 0.015, t * 0.010);
+    },
+  };
+}
+
+/** Gold coin stack & tumbling brass coins on wooden ledger tray (HDR specular!) */
 export function buildCoinsSetup(seed = 5): {
   group: THREE.Group;
   tray: THREE.Group;
@@ -82,11 +153,15 @@ export function buildCoinsSetup(seed = 5): {
   stacks: THREE.Group;
 } {
   const g = new THREE.Group();
-  const mWood = paintedWood({ base: "#7d4f28", width: 0.12, len: 0, grain: 1.0, seed });
+  const wp = woodPBRPair("#7d4f28", seed, { rows: 6, rep: [1, 1] });
+  const mWood = new THREE.MeshStandardMaterial({
+    map: wp.map, normalMap: wp.normalMap, normalScale: new THREE.Vector2(0.65, 0.65), roughnessMap: wp.roughnessMap, roughness: 0.78,
+  });
   const gp = metalPair("#f0c03e", "#8f6514", seed);
-  const mGold = onceMat("goldCoinMat", () => new THREE.MeshStandardMaterial({
-    map: gp.map, bumpMap: gp.bump, bumpScale: 0.01, roughness: 0.24, metalness: 0.82,
-    emissive: "#6b4c08", emissiveIntensity: 0.12,
+  const mGold = onceMat("goldCoinMat2", () => new THREE.MeshStandardMaterial({
+    map: gp.map, normalMap: gp.normalMap, normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.20, metalness: 0.88, envMapIntensity: 1.8,
+    emissive: "#6b4c08", emissiveIntensity: 0.08,
   }));
 
   const tray = new THREE.Group();
@@ -126,21 +201,19 @@ export function buildCoinsSetup(seed = 5): {
   return { group: g, tray, fallingCoins, stacks };
 }
 
-/** 1830s Broadsheet Newspaper Insert with bold Hindi headline "मज़ाक नहीं है!" */
+/** 1830s Broadsheet Newspaper Insert with bold Hinglish headline "MAJAAK NAHI HAI!" */
 export function buildHindiNewspaper(): THREE.Group {
   const g = new THREE.Group();
-  const tex = cachedTex("hindi_akhbar", 640, 820, (c, W, H) => {
+  const tex = cachedTex("hindi_akhbar2", 640, 820, (c, W, H) => {
     const R = rnd(409);
     c.fillStyle = "#f2e5cb"; c.fillRect(0, 0, W, H);
-    // Aged paper specks & fibers
     for (let i = 0; i < 420; i++) {
-      c.fillStyle = i % 2 ? "rgba(150,120,75,0.16)" : "rgba(255,250,238,0.22)";
+      c.fillStyle = i % 2 ? "rgba(150,120,75,0.14)" : "rgba(255,250,238,0.20)";
       c.fillRect(R() * W, R() * H, 3 + R() * 8, 2);
     }
     c.strokeStyle = "#2b211a"; c.lineWidth = 8; c.strokeRect(18, 18, W - 36, H - 36);
     c.lineWidth = 3; c.strokeRect(26, 26, W - 52, H - 52);
 
-    // Top banner header
     c.fillStyle = "#221a15";
     c.font = "bold 36px Georgia, serif";
     c.textAlign = "center";
@@ -149,7 +222,6 @@ export function buildHindiNewspaper(): THREE.Group {
     c.beginPath(); c.moveTo(42, 96); c.lineTo(W - 42, 96); c.stroke();
     c.beginPath(); c.moveTo(42, 104); c.lineTo(W - 42, 104); c.stroke();
 
-    // Big red-black alert banner (bold Latin/Hinglish serif so Linux Chromium renders zero missing glyph boxes!)
     c.fillStyle = "#b52822";
     c.fillRect(42, 122, W - 84, 130);
     c.fillStyle = "#fff7e8";
@@ -159,10 +231,8 @@ export function buildHindiNewspaper(): THREE.Group {
     c.fillStyle = "#ffe0a3";
     c.fillText("SNOW SHIPPER'S WILD BET", W / 2, 228);
 
-    // Woodcut engraving box of sailing ice ship
     c.fillStyle = "#e6d8be"; c.fillRect(54, 276, W - 108, 220);
     c.strokeStyle = "#2b211a"; c.lineWidth = 4; c.strokeRect(54, 276, W - 108, 220);
-    // Etched hull + sails + waves
     c.fillStyle = "#3a2d24";
     c.beginPath();
     c.moveTo(150, 425); c.lineTo(485, 425); c.lineTo(445, 466); c.lineTo(185, 466); c.closePath(); c.fill();
@@ -171,7 +241,6 @@ export function buildHindiNewspaper(): THREE.Group {
     c.beginPath(); c.moveTo(326, 308); c.lineTo(445, 360); c.lineTo(326, 412); c.closePath(); c.fill();
     c.stroke();
 
-    // Printed mock body columns below woodcut
     c.fillStyle = "#3b3026";
     for (let col = 0; col < 2; col++) {
       const cx = 56 + col * 276;
@@ -180,7 +249,7 @@ export function buildHindiNewspaper(): THREE.Group {
       }
     }
   });
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, side: THREE.DoubleSide });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.90, side: THREE.DoubleSide });
   const geo = new THREE.PlaneGeometry(0.95, 1.22, 10, 6);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
@@ -194,7 +263,7 @@ export function buildHindiNewspaper(): THREE.Group {
   return g;
 }
 
-/** Bold readable painted sign board (emissive text so dark or dusk scenes never black it out) */
+/** Bold readable painted sign board */
 export function buildSignBoard(
   text: string,
   w = 1.6,
@@ -203,7 +272,7 @@ export function buildSignBoard(
   fg = "#ffe49e",
   border = "#c9963b",
 ): THREE.Mesh {
-  const tex = cachedTex(`sign_${text}_${bg}_${fg}`, 512, 192, (c, W, H) => {
+  const tex = cachedTex(`sign2_${text}_${bg}_${fg}`, 512, 192, (c, W, H) => {
     c.fillStyle = bg; c.fillRect(0, 0, W, H);
     c.strokeStyle = border; c.lineWidth = 14; c.strokeRect(8, 8, W - 16, H - 16);
     c.fillStyle = fg;
@@ -214,18 +283,15 @@ export function buildSignBoard(
     c.fillText(text, W / 2, H / 2 + 4);
   });
   const mat = new THREE.MeshStandardMaterial({
-    map: tex,
-    roughness: 0.5,
-    emissive: new THREE.Color(fg),
-    emissiveMap: tex,
-    emissiveIntensity: 0.36,
+    map: tex, roughness: 0.45,
+    emissive: new THREE.Color(fg), emissiveMap: tex, emissiveIntensity: 0.34,
   });
   const m = new THREE.Mesh(roundedBox(w, h, 0.06, 0.015), mat);
   m.castShadow = true;
   return m;
 }
 
-/** Merchant Maritime Flag drawing (NO skulls!) */
+/** Merchant Maritime Flag drawing */
 export const paintMerchantFlag = (g: CanvasRenderingContext2D, W: number, H: number) => {
   g.fillStyle = "#b82e24"; g.fillRect(0, 0, W, H);
   g.fillStyle = "#f4ebd6";
@@ -245,7 +311,7 @@ export interface MerchantBrig {
   update: (t: number, sun: THREE.Vector3, sunCol: THREE.Color, cam: THREE.Camera) => void;
 }
 
-/** Detailed 1830s Wooden Clipper Brig (built from curved frames, strakes, painted hull, sails, masts & opening cargo doors) */
+/** Detailed 1830s Wooden Clipper Brig with full wood PBR deck/hull & openable cargo hold doors */
 export function buildMerchantBrig(opts: {
   hullCol?: string;
   stripeCol?: string;
@@ -282,7 +348,7 @@ export function buildMerchantBrig(opts: {
         const t = t0(s) + ((t1(s) - t0(s)) * j) / ny;
         const p = P(s, t, side, inset);
         pos.push(p.x, p.y, p.z);
-        uv.push(p.y / 2, p.x / 2);
+        uv.push(p.x / 2.2, p.y / 2.0);
       }
     }
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
@@ -296,9 +362,17 @@ export function buildMerchantBrig(opts: {
     return geo;
   };
 
-  const mHull = paintedWood({ base: opts.hullCol ?? "#6b4226", metres: 2, box: false, vertical: true, width: 0.25, len: 3.2, grain: 0.8, edge: 0.18, seamWidth: 0.012 });
+  const hullP = woodPBRPair(opts.hullCol ?? "#6b4226", 11, { rows: 7, rep: [2, 2] });
+  const mHull = new THREE.MeshStandardMaterial({
+    map: hullP.map, normalMap: hullP.normalMap, normalScale: new THREE.Vector2(0.85, 0.85),
+    roughnessMap: hullP.roughnessMap, aoMap: hullP.aoMap, roughness: 0.78,
+  });
   const mTrim = paintedWood({ base: opts.stripeCol ?? "#b53c2a", metres: 2, box: false, vertical: true, width: 0.24, grain: 0.3, seed: 8 });
-  const mDeck = paintedWood({ base: "#cfa26a", metres: 1.8, width: 0.24, len: 2.6, grain: 1, edge: 0.16, knots: 2 });
+  const deckP = woodPBRPair("#c9995f", 9, { rows: 6, wet: 0.24, rep: [2, 2] });
+  const mDeck = new THREE.MeshStandardMaterial({
+    map: deckP.map, normalMap: deckP.normalMap, normalScale: new THREE.Vector2(0.95, 0.95),
+    roughnessMap: deckP.roughnessMap, aoMap: deckP.aoMap, roughness: 0.56, envMapIntensity: 1.25,
+  });
   const mRail = paintedWood({ base: "#bd884c", metres: 1.2, width: 0.14, len: 0, nails: false });
   const mSpar = paintedWood({ base: "#a6703c", metres: 1.4, vertical: true, width: 0.32, len: 0, grain: 0.8 });
 
@@ -316,7 +390,6 @@ export function buildMerchantBrig(opts: {
     rail.castShadow = true; g.add(rail);
   }
 
-  // Deck surface
   const pts: THREE.Vector2[] = [];
   for (let i = 0; i <= 48; i++) { const p = P(i / 48, tOf(i / 48, depth), 1, 0.06); pts.push(new THREE.Vector2(p.x, p.z)); }
   for (let i = 48; i >= 0; i--) { const p = P(i / 48, tOf(i / 48, depth), -1, 0.06); pts.push(new THREE.Vector2(p.x, p.z)); }
@@ -325,15 +398,13 @@ export function buildMerchantBrig(opts: {
   const deckMesh = new THREE.Mesh(deckGeo, mDeck);
   deckMesh.receiveShadow = true; g.add(deckMesh);
 
-  // Transom stern + cabin house
   const A = new Builder();
   A.box(2.4, 1.4, 3.2, mHull, -L / 2 + 2.1, depth + 0.65, 0, 0.04);
-  A.cyl(0.18, 12.2, mSpar, -0.4, depth + 6.1, 0, [0, 0, 0], 12, 0.12); // main mast
-  A.cyl(0.14, 9.6, mSpar, 4.4, depth + 4.8, 0, [0, 0, 0], 12, 0.10);  // fore mast
+  A.cyl(0.18, 12.2, mSpar, -0.4, depth + 6.1, 0, [0, 0, 0], 12, 0.12);
+  A.cyl(0.14, 9.6, mSpar, 4.4, depth + 4.8, 0, [0, 0, 0], 12, 0.10);
   A.at([L / 2 - 0.3, yTop(0.98) - 0.1, 0], [0, 0, -Math.PI / 2 + 0.32], 1, () => A.cyl(0.10, 4.6, mSpar, 0, 2.3, 0, [0, 0, 0], 10, 0.07));
   g.add(A.done(true));
 
-  // Rigging ropes (routed cleanly outside midships cargo doorway when cargoDoor is true!)
   const R = new Ropes();
   const shroudXs = opts.cargoDoor ? [-2.2, -1.75, 1.55, 2.0] : [-0.85, -0.4, 0.05];
   for (const side of [1, -1]) {
@@ -347,7 +418,6 @@ export function buildMerchantBrig(opts: {
   R.rope([4.4, depth + 8.8, 0], [-0.4, depth + 11.4, 0], { sag: 0.08, r: 0.015 });
   g.add(R.mesh(ropeMat("#a37e54")));
 
-  // Sails + Merchant Flag
   const sails: Cloth[] = [];
   if (opts.sailsDeployed !== false) {
     const mainSail = cloth({
@@ -375,7 +445,6 @@ export function buildMerchantBrig(opts: {
   flag.castShadow = false;
   g.add(flag); sails.push(flag);
 
-  // Side Painted Ship Name Banner ("CALCUTTA") & "SOLD" Sign
   if (opts.nameBanner) {
     const b1 = buildSignBoard(opts.nameBanner, 3.6, 0.74, "#241914", "#ffe494", "#d9a23b");
     b1.position.set(1.2, 1.85, 2.52);
@@ -390,13 +459,11 @@ export function buildMerchantBrig(opts: {
     g.add(sB);
   }
 
-  // Hinged Cargo Warehouse / Stern Hold Door Frame on Side for Payoff Reveal!
   const cargoDoorLeft = new THREE.Group();
   const cargoDoorRight = new THREE.Group();
   if (opts.cargoDoor) {
     const mIron = paintedMetal("#3a3e46", { rough: 0.45, metal: 0.5 });
     const fDoor = new Builder();
-    // Side hull doorway threshold at x=0, z=+2.48
     fDoor.box(0.24, 2.6, 0.24, mHull, -1.25, depth + 0.95, 2.48, 0.02);
     fDoor.box(0.24, 2.6, 0.24, mHull, 1.25, depth + 0.95, 2.48, 0.02);
     fDoor.box(2.74, 0.26, 0.28, mHull, 0, depth + 2.25, 2.48, 0.02);
@@ -431,30 +498,35 @@ export function buildMerchantBrig(opts: {
   };
 }
 
-/** 1830s Timber Harbor Warehouse / Colonial Pier Building (never a flat box — cornice, windows, shingles) */
+/** 1830s Timber Harbor Warehouse / Colonial Pier Building (crisp plaster PBR normals + wood PBR trim/shingles) */
 export function buildDockBuilding(opts: { w?: number; h?: number; d?: number; wallCol?: string; roofCol?: string; seed?: number } = {}): THREE.Group {
   const w = opts.w ?? 5.6, h = opts.h ?? 3.8, d = opts.d ?? 4.2, seed = opts.seed ?? 7;
   const g = new THREE.Group();
   const wallP = masonryPair("plaster", opts.wallCol ?? "#dfc69f", seed, [2, 2]);
-  const mWall = new THREE.MeshStandardMaterial({ map: wallP.map, bumpMap: wallP.bump, bumpScale: 0.014, roughness: 0.88 });
-  const mTrim = paintedWood({ base: "#6e4626", width: 0.12, grain: 1.1, seed: seed + 1 });
+  const mWall = new THREE.MeshStandardMaterial({
+    map: wallP.map, normalMap: wallP.normalMap, normalScale: new THREE.Vector2(0.8, 0.8),
+    roughnessMap: wallP.roughnessMap, roughness: 0.90,
+  });
+  const trimP = woodPBRPair("#6e4626", seed + 1, { rows: 6, rep: [2, 2] });
+  const mTrim = new THREE.MeshStandardMaterial({
+    map: trimP.map, normalMap: trimP.normalMap, normalScale: new THREE.Vector2(0.75, 0.75),
+    roughnessMap: trimP.roughnessMap, roughness: 0.80,
+  });
   const mRoof = paintedWood({ base: opts.roofCol ?? "#8a3626", width: 0.18, grain: 0.8, seamWidth: 0.012, seed: seed + 2 });
-  const mPane = onceMat("winGlass", () => new THREE.MeshStandardMaterial({
-    color: "#3f5878", roughness: 0.25, emissive: "#ffd580", emissiveIntensity: 0.22,
+  const mPane = onceMat("winGlass2", () => new THREE.MeshPhysicalMaterial({
+    color: "#3f5878", roughness: 0.12, metalness: 0.1, clearcoat: 1.0, envMapIntensity: 1.6,
+    emissive: "#ffd580", emissiveIntensity: 0.16,
   }));
 
   const A = new Builder();
   A.box(w + 0.35, 0.38, d + 0.35, paintedStone({ base: "#6e6860", seed }), 0, 0.19, 0, 0.04);
   A.box(w, h, d, mWall, 0, 0.38 + h / 2, 0, 0.04);
-  // Corner pilasters
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     A.box(0.24, h + 0.12, 0.24, mTrim, sx * (w / 2 - 0.04), 0.38 + h / 2, sz * (d / 2 - 0.04), 0.02);
   }
-  // Pitched shingled gable roof
   A.box(w * 0.72, 0.22, d + 0.65, mRoof, -w * 0.26, 0.38 + h + 0.45, 0, 0.03, [0, 0, 0.46]);
   A.box(w * 0.72, 0.22, d + 0.65, mRoof, w * 0.26, 0.38 + h + 0.45, 0, 0.03, [0, 0, -0.46]);
   A.box(0.24, 0.24, d + 0.72, mTrim, 0, 0.38 + h + 0.92, 0, 0.02);
-  // Framed cargo door & multi-paned windows
   A.box(1.45, 2.2, 0.16, mTrim, 0, 1.48, d / 2 + 0.03, 0.02);
   for (const sx of [-1, 1]) {
     A.box(1.05, 1.15, 0.14, mTrim, sx * (w * 0.32), 2.35, d / 2 + 0.03, 0.02);
@@ -464,7 +536,7 @@ export function buildDockBuilding(opts: { w?: number; h?: number; d?: number; wa
   return g;
 }
 
-/** Articulated 3D Textured Island Street Dog ("Kutta" — trots toward lens & licks/sticks pink tongue onto ice!) */
+/** Upgraded 3D Textured Island Street Dog (contoured Lathe body, subdivided head/snout/ears, directional fur normals, glossy eyes) */
 export interface IslandDog {
   group: THREE.Group;
   setPose: (phase: number, speed: number, tongueStick: number, pullBack?: number) => void;
@@ -473,63 +545,96 @@ export interface IslandDog {
 export function buildIslandDog(seed = 19): IslandDog {
   const g = new THREE.Group();
   const fp = animalCoatPair("dog", seed);
-  const mFur = onceMat(`dogFur_${seed}`, () => new THREE.MeshStandardMaterial({
-    map: fp.map, bumpMap: fp.bump, bumpScale: 0.014, roughness: 0.88,
+  const mFur = onceMat(`dogFur2_${seed}`, () => new THREE.MeshStandardMaterial({
+    map: fp.map, normalMap: fp.normalMap, normalScale: new THREE.Vector2(0.75, 0.75),
+    roughnessMap: fp.roughnessMap, roughness: 0.88, metalness: 0.0,
   }));
-  const mMuzzle = onceMat("dogMuzzle", () => new THREE.MeshStandardMaterial({ color: "#f2dec2", roughness: 0.78 }));
-  const mNose = onceMat("dogNose", () => new THREE.MeshStandardMaterial({ color: "#1c1412", roughness: 0.35 }));
-  const mTongue = onceMat("dogTongue", () => new THREE.MeshStandardMaterial({ color: "#ef6f84", roughness: 0.42 }));
-  const mCollar = onceMat("dogCollar", () => new THREE.MeshStandardMaterial({ color: "#b53324", roughness: 0.55 }));
+  const mMuzzle = onceMat("dogMuzzle2", () => new THREE.MeshStandardMaterial({ color: "#f0dcc0", roughness: 0.82 }));
+  const mNose = onceMat("dogNose2", () => new THREE.MeshPhysicalMaterial({ color: "#1c1412", roughness: 0.18, clearcoat: 0.7 }));
+  const mTongue = onceMat("dogTongue2", () => new THREE.MeshPhysicalMaterial({ color: "#ef6f84", roughness: 0.25, clearcoat: 0.8 }));
+  const mCollar = onceMat("dogCollar2", () => new THREE.MeshStandardMaterial({ color: "#b53324", roughness: 0.58 }));
 
   const body = new THREE.Group();
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.36, 8, 14), mFur);
-  torso.rotation.x = Math.PI / 2;
+  // Contoured canine thorax -> tucked belly -> haunches lathe torso
+  const torsoPts: THREE.Vector2[] = [
+    new THREE.Vector2(0.01, -0.25),
+    new THREE.Vector2(0.115, -0.20),
+    new THREE.Vector2(0.125, -0.05),
+    new THREE.Vector2(0.145, 0.14),
+    new THREE.Vector2(0.125, 0.24),
+    new THREE.Vector2(0.01, 0.26),
+  ];
+  const torsoGeo = new THREE.LatheGeometry(torsoPts, 20);
+  torsoGeo.rotateX(Math.PI / 2);
+  const torso = new THREE.Mesh(torsoGeo, mFur);
+  torso.scale.set(0.92, 1.05, 1.0);
   torso.position.set(0, 0.34, 0);
   torso.castShadow = true; torso.receiveShadow = true;
   body.add(torso);
 
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.022, 8, 16), mCollar);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.022, 10, 20), mCollar);
   collar.position.set(0, 0.39, 0.21);
   collar.rotation.x = 0.65;
   body.add(collar);
 
   const head = new THREE.Group();
   head.position.set(0, 0.46, 0.28);
-  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 12), mFur);
-  cranium.scale.set(0.92, 0.94, 1.05);
-  cranium.castShadow = true;
-  const snout = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.09, 6, 10), mMuzzle);
-  snout.rotation.x = Math.PI / 2;
-  snout.position.set(0, -0.025, 0.14);
-  snout.castShadow = true;
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), mNose);
-  nose.position.set(0, -0.005, 0.21);
 
-  const mW = onceMat("dogEyeW", () => new THREE.MeshBasicMaterial({ color: "#ffffff" }));
-  const mP = onceMat("dogPup", () => new THREE.MeshBasicMaterial({ color: "#140b08" }));
+  // Subdivided contoured skull + tapered brow/cheek cheeks
+  const skullGeo = new THREE.SphereGeometry(0.136, 22, 18);
+  const sp = skullGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < sp.count; i++) {
+    const vx = sp.getX(i), vy = sp.getY(i), vz = sp.getZ(i);
+    const browBump = vy > 0.02 && vz > 0.04 ? 1.06 : 1.0;
+    sp.setXYZ(i, vx * (vy < 0 ? 0.88 : 0.94), vy * 0.95, vz * 1.08 * browBump);
+  }
+  skullGeo.computeVertexNormals();
+  const cranium = new THREE.Mesh(skullGeo, mFur);
+  cranium.castShadow = true;
+
+  // Sculpted snout bridge + lower mandible
+  const snoutGeo = new THREE.CapsuleGeometry(0.052, 0.095, 8, 14);
+  snoutGeo.rotateX(Math.PI / 2);
+  const snout = new THREE.Mesh(snoutGeo, mMuzzle);
+  snout.scale.set(1.0, 0.85, 1.05);
+  snout.position.set(0, -0.025, 0.145);
+  snout.castShadow = true;
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 10), mNose);
+  nose.scale.set(1.1, 0.85, 0.9);
+  nose.position.set(0, -0.004, 0.215);
+
+  const mW = onceMat("dogEyeW2", () => new THREE.MeshPhysicalMaterial({ color: "#faf6f0", roughness: 0.06, clearcoat: 1.0, envMapIntensity: 1.8 }));
+  const mP = onceMat("dogPup2", () => new THREE.MeshPhysicalMaterial({ color: "#140b08", roughness: 0.04, clearcoat: 1.0, envMapIntensity: 2.2 }));
+  const mSpec = onceMat("dogSpec2", () => new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }));
   for (const s of [-1, 1] as const) {
-    const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.09, 4, 8), mFur);
-    ear.position.set(s * 0.11, 0.03, -0.02);
-    ear.rotation.z = s * 0.36; ear.rotation.x = 0.2; ear.castShadow = true;
-    const ew = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), mW);
-    ew.position.set(s * 0.062, 0.04, 0.11);
-    const ep = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), mP);
-    ep.position.set(s * 0.066, 0.04, 0.124);
-    head.add(ear, ew, ep);
+    // Tapered folded canine ear
+    const earGeo = new THREE.ConeGeometry(0.048, 0.14, 10);
+    const ear = new THREE.Mesh(earGeo, mFur);
+    ear.scale.set(0.55, 1.0, 0.95);
+    ear.position.set(s * 0.108, 0.04, -0.015);
+    ear.rotation.z = s * 2.45; ear.rotation.x = 0.25;
+    ear.castShadow = true;
+
+    const ew = new THREE.Mesh(new THREE.SphereGeometry(0.025, 12, 10), mW);
+    ew.position.set(s * 0.062, 0.042, 0.112);
+    const ep = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 8), mP);
+    ep.position.set(s * 0.066, 0.042, 0.126);
+    const gl = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 6, 6), mSpec);
+    gl.position.set(s * 0.069, 0.047, 0.136);
+    head.add(ear, ew, ep, gl);
   }
   head.add(cranium, snout, nose);
 
-  // Sticky extendable pink tongue (stretches onto frozen block in S10!)
   const tongueGrp = new THREE.Group();
   tongueGrp.position.set(0, -0.055, 0.15);
-  const tongueMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.14, 6, 10), mTongue);
+  const tongueMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.14, 8, 12), mTongue);
   tongueMesh.rotation.x = Math.PI / 2;
   tongueMesh.position.z = 0.08;
   tongueGrp.add(tongueMesh);
   head.add(tongueGrp);
   body.add(head);
 
-  const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.20, 4, 8), mFur);
+  const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.22, 6, 10), mFur);
   tail.position.set(0, 0.44, -0.26);
   tail.rotation.x = -0.65;
   tail.castShadow = true;
@@ -539,9 +644,12 @@ export function buildIslandDog(seed = 19): IslandDog {
   for (const [lx, lz] of [[-0.09, 0.17], [0.09, 0.17], [-0.09, -0.17], [0.09, -0.17]] as const) {
     const lg = new THREE.Group();
     lg.position.set(lx, 0.24, lz);
-    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.20, 6, 10), mFur);
+    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.20, 8, 12), mFur);
     mesh.position.y = -0.11; mesh.castShadow = true;
-    lg.add(mesh);
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), mMuzzle);
+    paw.scale.set(0.95, 0.65, 1.25);
+    paw.position.set(0, -0.21, 0.015);
+    lg.add(mesh, paw);
     body.add(lg); legs.push(lg);
   }
   g.add(body);
@@ -562,12 +670,13 @@ export function buildIslandDog(seed = 19): IslandDog {
   };
 }
 
-/** 3D Counter-Shaded Marine Shark with animated caudal fin swimming alongside *CALCUTTA* brig */
+/** 3D Counter-Shaded Marine Shark with slick wet specular */
 export function buildShark3D(seed = 29): { group: THREE.Group; setSwim: (phase: number) => void } {
   const g = new THREE.Group();
   const sp = animalCoatPair("shark", seed);
-  const mSkin = onceMat(`sharkSkin_${seed}`, () => new THREE.MeshStandardMaterial({
-    map: sp.map, bumpMap: sp.bump, bumpScale: 0.008, roughness: 0.35, metalness: 0.08,
+  const mSkin = onceMat(`sharkSkin2_${seed}`, () => new THREE.MeshPhysicalMaterial({
+    map: sp.map, normalMap: sp.normalMap, normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.25, clearcoat: 0.8, clearcoatRoughness: 0.12, envMapIntensity: 1.6,
   }));
 
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.45, 10, 18), mSkin);
@@ -580,7 +689,6 @@ export function buildShark3D(seed = 29): { group: THREE.Group; setSwim: (phase: 
   snout.position.z = 1.02;
   g.add(snout);
 
-  // Dorsal & pectoral fins
   const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.62, 6), mSkin);
   dorsal.position.set(0, 0.44, 0.12);
   dorsal.rotation.x = -0.35;
@@ -617,12 +725,103 @@ export function buildShark3D(seed = 29): { group: THREE.Group; setSwim: (phase: 
   };
 }
 
-/** Curved Tropical Coconut Palm Tree with segmented bark & layered fronds */
+/** Alpha-cutout Pine Needle foliage card texture (for stylized multi-cluster trees, alphaTest = 0.5) */
+function pineLeafAlphaTex(): THREE.CanvasTexture {
+  return cachedTex("pineFoliageCard", 256, 256, (c, W, H) => {
+    const R = rnd(701);
+    c.clearRect(0, 0, W, H);
+    // Overlapping layered pine-bough twigs radially fanned cleanly for alphaTest=0.5 silhouette
+    for (let i = 0; i < 65; i++) {
+      const ang = R() * Math.PI * 2;
+      const dist = R() * W * 0.28;
+      const cx = W * 0.5 + Math.cos(ang) * dist;
+      const cy = H * 0.5 + Math.sin(ang) * dist;
+      const col = i % 3 === 0 ? "#245435" : i % 2 ? "#2f6b44" : "#3c7d50";
+      c.save(); c.translate(cx, cy); c.rotate(ang);
+      c.fillStyle = col;
+      c.beginPath();
+      c.moveTo(-6, 0); c.lineTo(28 + R() * 24, -14); c.lineTo(38 + R() * 18, 0); c.lineTo(28 + R() * 24, 14);
+      c.closePath(); c.fill();
+      c.restore();
+    }
+  }, [1, 1], true);
+}
+
+/** Multi-layered stylized pine tree with varied bough clusters & alphaTest: 0.5 foliage cards (zero identical flat cones!) */
+export function buildPineClusterTree(seed = 1): THREE.Group {
+  const g = new THREE.Group();
+  const R = rnd(seed * 59 + 3);
+  const wp = woodPBRPair("#4f331e", seed + 9, { rows: 4, rep: [1, 2] });
+  const mTrunk = new THREE.MeshStandardMaterial({
+    map: wp.map, normalMap: wp.normalMap, roughness: 0.90,
+  });
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.25, 2.3, 10), mTrunk);
+  trunk.position.y = 1.15; trunk.castShadow = true;
+  g.add(trunk);
+
+  const lTex = pineLeafAlphaTex();
+  const greens = ["#245838", "#2d6b44", "#3b7d52"];
+  for (let tier = 0; tier < 4; tier++) {
+    const r = 1.48 - tier * 0.26;
+    const yBase = 1.95 + tier * 1.05;
+    const clusterCount = 4 - Math.floor(tier * 0.5);
+    for (let k = 0; k < clusterCount; k++) {
+      const ang = (k / clusterCount) * Math.PI * 2 + tier * 0.7 + R() * 0.4;
+      const mat = onceMat(`pineMat_${(tier + k) % 3}`, () => new THREE.MeshStandardMaterial({
+        map: lTex, color: greens[(tier + k) % 3], alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85,
+      }));
+      const card = new THREE.Mesh(new THREE.ConeGeometry(r * (0.78 + R() * 0.22), 1.65 + R() * 0.35, 9, 1, true), mat);
+      card.position.set(Math.cos(ang) * 0.26, yBase + (R() - 0.5) * 0.22, Math.sin(ang) * 0.26);
+      card.rotation.y = ang + R() * 0.6;
+      card.rotation.x = (R() - 0.5) * 0.14;
+      card.castShadow = true; card.receiveShadow = true;
+      g.add(card);
+
+      // Crossed alpha-cutout branch cluster tuft for crisp silhouette breakup
+      const cardB = new THREE.Mesh(new THREE.PlaneGeometry(r * 1.95, 1.35), mat);
+      cardB.position.set(Math.cos(ang) * 0.34, yBase - 0.15, Math.sin(ang) * 0.34);
+      cardB.rotation.y = ang + Math.PI * 0.35;
+      cardB.rotation.x = -0.35;
+      cardB.castShadow = true;
+      g.add(cardB);
+    }
+  }
+  return g;
+}
+
+/** Alpha-cutout feathered palm leaf frond card texture (alphaTest = 0.5) */
+function palmFrondAlphaTex(): THREE.CanvasTexture {
+  return cachedTex("palmFrondCard", 256, 256, (c, W, H) => {
+    c.clearRect(0, 0, W, H);
+    // Central spine
+    c.strokeStyle = "#528a36"; c.lineWidth = 8;
+    c.beginPath(); c.moveTo(W / 2, H); c.lineTo(W / 2, 12); c.stroke();
+    // Crisp jagged pinnate palm leaflets along stem
+    for (let y = 26; y < H - 14; y += 14) {
+      const span = Math.sin(((y - 16) / (H - 16)) * Math.PI) * (W * 0.45);
+      for (const s of [-1, 1]) {
+        c.fillStyle = y % 28 === 0 ? "#2d7833" : "#3a8c40";
+        c.beginPath();
+        c.moveTo(W / 2, y);
+        c.lineTo(W / 2 + s * span, y - 16);
+        c.lineTo(W / 2 + s * span * 0.85, y + 4);
+        c.closePath();
+        c.fill();
+      }
+    }
+  }, [1, 1], true);
+}
+
+/** Tropical Coconut Palm Tree with curved bark PBR trunk & alpha-cutout feathered fronds */
 export function buildPalmTree(h = 6.2, seed = 13): THREE.Group {
   const g = new THREE.Group();
   const R = rnd(seed * 41);
-  const mTrunk = paintedWood({ base: "#735032", width: 0.14, grain: 1.4, seed });
-  const mLeaf = onceMat(`palmLeaf_${seed}`, () => new THREE.MeshStandardMaterial({ color: "#327a34", roughness: 0.76 }));
+  const wp = woodPBRPair("#735032", seed, { rows: 6, rep: [2, 4] });
+  const mTrunk = new THREE.MeshStandardMaterial({
+    map: wp.map, normalMap: wp.normalMap, roughnessMap: wp.roughnessMap, roughness: 0.86,
+  });
+  const fTex = palmFrondAlphaTex();
+  const shades = ["#2d7531", "#3a8a3d", "#499644"];
   const pts = [
     new THREE.Vector3(0, 0, 0),
     new THREE.Vector3((R() - 0.5) * 0.45, h * 0.35, (R() - 0.5) * 0.35),
@@ -634,46 +833,194 @@ export function buildPalmTree(h = 6.2, seed = 13): THREE.Group {
   g.add(trunk);
 
   const crown = pts[3];
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + R() * 0.25;
-    const frondPts = [
-      crown.clone(),
-      crown.clone().add(new THREE.Vector3(Math.cos(a) * 1.15, 0.42, Math.sin(a) * 1.15)),
-      crown.clone().add(new THREE.Vector3(Math.cos(a) * 2.35, -0.35 - (i % 2) * 0.25, Math.sin(a) * 2.35)),
-    ];
-    const frond = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(frondPts), 10, 0.16, 5, false), mLeaf);
-    frond.scale.set(1, 0.22, 1);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + R() * 0.22;
+    const mat = onceMat(`palmCard_${i % 3}`, () => new THREE.MeshStandardMaterial({
+      map: fTex, color: shades[i % 3], alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.76,
+    }));
+    const frondGeo = new THREE.PlaneGeometry(1.15, 2.55, 2, 6);
+    const fp = frondGeo.attributes.position as THREE.BufferAttribute;
+    for (let v = 0; v < fp.count; v++) {
+      const fy = fp.getY(v) + 1.275; // 0 at base -> 2.55 at tip
+      const u = fy / 2.55;
+      fp.setZ(v, Math.sin(u * Math.PI) * 0.48 - u * u * 0.85); // natural graceful arch + droop!
+    }
+    frondGeo.computeVertexNormals();
+    const frond = new THREE.Mesh(frondGeo, mat);
+    frond.position.copy(crown);
+    frond.rotation.order = "YXZ";
+    frond.rotation.y = a;
+    frond.rotation.x = Math.PI * 0.36 + (i % 2) * 0.14;
     frond.castShadow = true;
     g.add(frond);
   }
   return g;
 }
 
-/** Enclosed Debtors' Prison Cell (zero open sky leaks, iron bars, swinging gate door, moonlit window beam) */
+/** Vertex-displaced uneven Sawdust ("buraada") Mound + InstancedMesh scattered wood shavings/flakes */
+export function buildSawdustMound(rx = 1.35, h = 0.62, rz = 1.0, flakeCount = 220, seed = 313): THREE.Group {
+  const g = new THREE.Group();
+  const sawP = sawdustPair([3, 3], seed);
+  const mSaw = new THREE.MeshStandardMaterial({
+    map: sawP.map,
+    normalMap: sawP.normalMap,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    bumpMap: sawP.bump,
+    bumpScale: 0.025,
+    roughness: 0.94,
+    metalness: 0.0,
+  });
+
+  // Subdivided uneven displaced dome
+  const geo = new THREE.SphereGeometry(1, 30, 18, 0, Math.PI * 2, 0, Math.PI * 0.52);
+  const p = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const bump = (Math.sin(x * 7.5 + seed) * Math.cos(z * 6.8 + y * 5.2) + Math.sin((x + z) * 14) * 0.35) * 0.08;
+    p.setXYZ(i, x * rx * (1 + bump * 0.6), y * h * (1 + bump * 1.1), z * rz * (1 + bump * 0.6));
+  }
+  geo.computeVertexNormals();
+  const heap = new THREE.Mesh(geo, mSaw);
+  heap.castShadow = true; heap.receiveShadow = true;
+  g.add(heap);
+
+  // Scattered 3D sawdust flakes around mound perimeter & flanks via InstancedMesh
+  const flakeGeo = new THREE.BoxGeometry(0.055, 0.008, 0.024);
+  const mFlake = onceMat(`sawFlake_${seed}`, () => new THREE.MeshStandardMaterial({
+    color: "#e6b965", roughness: 0.92,
+  }));
+  const inst = new THREE.InstancedMesh(flakeGeo, mFlake, flakeCount);
+  const R = rnd(seed * 41 + 9);
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+  const palette = ["#f2d28b", "#dba54c", "#bf8232", "#fae6af"];
+  for (let i = 0; i < flakeCount; i++) {
+    const ang = R() * Math.PI * 2;
+    const radF = 0.62 + R() * 0.72; // skirt + apron
+    const px = Math.cos(ang) * rx * radF;
+    const pz = Math.sin(ang) * rz * radF;
+    const inside = radF < 0.96 ? (1 - radF * radF) * h * 0.75 : 0.015;
+    dummy.position.set(px, inside + 0.01, pz);
+    dummy.rotation.set((R() - 0.5) * 0.5, R() * Math.PI * 2, (R() - 0.5) * 0.5);
+    const sc = 0.65 + R() * 1.15;
+    dummy.scale.set(sc, 1, sc);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+    col.set(palette[i % palette.length]);
+    inst.setColorAt(i, col);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  inst.castShadow = true; inst.receiveShadow = true;
+  g.add(inst);
+
+  return g;
+}
+
+/** Soft layered procedural billboard clouds (adapted from user snippet w/ deterministic rnd & sun/time-of-day tint) */
+function createSoftCloudPuffTexture(size = 256): THREE.CanvasTexture {
+  return cachedTex("softCloudPuff", size, size, (ctx, W, H) => {
+    ctx.clearRect(0, 0, W, H);
+    const puffs = [
+      { x: 0.50, y: 0.55, r: 0.36, a: 0.76 },
+      { x: 0.32, y: 0.58, r: 0.25, a: 0.65 },
+      { x: 0.68, y: 0.58, r: 0.26, a: 0.65 },
+      { x: 0.45, y: 0.40, r: 0.28, a: 0.72 },
+      { x: 0.60, y: 0.44, r: 0.24, a: 0.62 },
+    ];
+    for (const { x, y, r, a } of puffs) {
+      const cx = x * W, cy = y * H, rad = r * W;
+      const grad = ctx.createRadialGradient(cx, cy, rad * 0.1, cx, cy, rad);
+      grad.addColorStop(0.0, `rgba(255, 255, 255, ${a})`);
+      grad.addColorStop(0.55, `rgba(242, 247, 255, ${a * 0.55})`);
+      grad.addColorStop(1.0, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }, [1, 1], true);
+}
+
+export function createCloudLayer(opts: {
+  count?: number;
+  spreadX?: number;
+  heightMin?: number;
+  heightMax?: number;
+  depthZ?: number;
+  tintColor?: string;
+  seed?: number;
+} = {}): { group: THREE.Group; update: (tSec: number, tint?: string) => void } {
+  const count = opts.count ?? 12;
+  const spreadX = opts.spreadX ?? 68;
+  const heightMin = opts.heightMin ?? 13;
+  const heightMax = opts.heightMax ?? 23;
+  const depthZ = opts.depthZ ?? -34;
+  const R = rnd((opts.seed ?? 17) * 97 + 13);
+
+  const group = new THREE.Group();
+  const cloudTex = createSoftCloudPuffTexture(256);
+  const cloudMat = new THREE.SpriteMaterial({
+    map: cloudTex,
+    color: new THREE.Color(opts.tintColor ?? "#fff6ea"),
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+    fog: true,
+  });
+
+  const clouds: { sprite: THREE.Sprite; baseX: number; speed: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const sprite = new THREE.Sprite(cloudMat);
+    const scaleX = 11 + R() * 14;
+    const scaleY = scaleX * (0.42 + R() * 0.18);
+    sprite.scale.set(scaleX, scaleY, 1);
+    const baseX = (R() - 0.5) * spreadX;
+    sprite.position.set(baseX, heightMin + R() * (heightMax - heightMin), depthZ - R() * 24);
+    sprite.renderOrder = -2;
+    group.add(sprite);
+    clouds.push({ sprite, baseX, speed: 0.15 + R() * 0.25 });
+  }
+
+  return {
+    group,
+    update: (tSec: number, tint?: string) => {
+      if (tint) cloudMat.color.set(tint);
+      for (const c of clouds) {
+        const span = spreadX;
+        c.sprite.position.x = (((c.baseX + c.speed * tSec + span * 0.5) % span) + span) % span - span * 0.5;
+      }
+    },
+  };
+}
+
+/** Enclosed Debtors' Prison Cell */
 export function buildJailCell(seed = 51): { group: THREE.Group; door: THREE.Group; setDoorClose: (frac: number) => void } {
   const g = new THREE.Group();
   const st = masonryPair("brick", "#68707d", seed, [3, 2]);
-  const mWall = new THREE.MeshStandardMaterial({ map: st.map, bumpMap: st.bump, bumpScale: 0.018, roughness: 0.92, side: THREE.DoubleSide });
+  const mWall = new THREE.MeshStandardMaterial({
+    map: st.map, normalMap: st.normalMap, normalScale: new THREE.Vector2(0.95, 0.95), roughnessMap: st.roughnessMap, roughness: 0.92, side: THREE.DoubleSide,
+  });
   const fl = masonryPair("cobble", "#4e535e", seed + 4, [5, 5]);
-  const mFloor = new THREE.MeshStandardMaterial({ map: fl.map, bumpMap: fl.bump, bumpScale: 0.018, roughness: 0.92 });
+  const mFloor = new THREE.MeshStandardMaterial({
+    map: fl.map, normalMap: fl.normalMap, normalScale: new THREE.Vector2(0.9, 0.9), roughnessMap: fl.roughnessMap, roughness: 0.90,
+  });
   const mIron = paintedMetal("#2e333c", { rough: 0.42, metal: 0.55 });
-  const mWood = paintedWood({ base: "#6e4b2c", width: 0.12, grain: 1.2, seed: 52 });
+  const wp = woodPBRPair("#6e4b2c", 52, { rows: 6, rep: [2, 1] });
+  const mWood = new THREE.MeshStandardMaterial({
+    map: wp.map, normalMap: wp.normalMap, normalScale: new THREE.Vector2(0.75, 0.75), roughnessMap: wp.roughnessMap, roughness: 0.80,
+  });
 
   const A = new Builder();
-  // Room dimensions: 12m wide x 10m deep x 6.5m tall (fully enclosed around camera)
   A.box(12, 0.2, 10, mFloor, 0, -0.1, 0, 0);
   A.box(12, 0.2, 10, mWall, 0, 6.2, 0, 0);
-  A.box(12, 6.4, 0.3, mWall, 0, 3.1, -3.5, 0); // back wall
-  A.box(12, 6.4, 0.3, mWall, 0, 3.1, 6.4, 0);  // far front wall behind camera
+  A.box(12, 6.4, 0.3, mWall, 0, 3.1, -3.5, 0);
+  A.box(12, 6.4, 0.3, mWall, 0, 3.1, 6.4, 0);
   A.box(0.3, 6.4, 10, mWall, -5.8, 3.1, 1.4, 0);
   A.box(0.3, 6.4, 10, mWall, 5.8, 3.1, 1.4, 0);
-  // Wooden bunk bench
   A.box(2.0, 0.12, 0.78, mWood, 0, 0.46, -1.65, 0.02);
   A.box(0.12, 0.44, 0.72, mWood, -0.88, 0.22, -1.65, 0.01);
   A.box(0.12, 0.44, 0.72, mWood, 0.88, 0.22, -1.65, 0.01);
   g.add(A.done(true));
 
-  // Front prison cell iron bars row (z = +0.55) with center swinging barred door!
   for (const bx of [-2.4, -2.0, -1.6, -1.2, 1.2, 1.6, 2.0, 2.4]) {
     const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 3.8, 10), mIron);
     bar.position.set(bx, 1.9, 0.55); bar.castShadow = true;
@@ -682,7 +1029,6 @@ export function buildJailCell(seed = 51): { group: THREE.Group; door: THREE.Grou
   const topBeam = new THREE.Mesh(roundedBox(5.4, 0.12, 0.12, 0.02), mIron);
   topBeam.position.set(0, 3.7, 0.55); g.add(topBeam);
 
-  // Swinging barred door leaf hinged at x = -0.85, z = 0.55 (wide open view around center x = 0!)
   const door = new THREE.Group();
   door.position.set(-0.85, 0, 0.55);
   for (const dx of [0.16, 0.52, 1.18, 1.54]) {
@@ -697,7 +1043,6 @@ export function buildJailCell(seed = 51): { group: THREE.Group; door: THREE.Grou
   }
   g.add(door);
 
-  // Warm iron wall sconce lantern + recessed barred moonlit cell window
   const mFlame = new THREE.MeshStandardMaterial({ color: "#ffd884", emissive: "#ff9b30", emissiveIntensity: 2.8 });
   const sconce = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), mFlame);
   sconce.position.set(-1.95, 2.25, -3.28);
@@ -719,20 +1064,26 @@ export function buildJailCell(seed = 51): { group: THREE.Group; door: THREE.Grou
   return {
     group: g, door,
     setDoorClose: (frac: number) => {
-      // 0 = ajar 0.85 rad, 1 = slammed shut 0 rad
       door.rotation.y = (1 - Math.min(1, Math.max(0, frac))) * 0.92;
     },
   };
 }
 
-/** Heavy Timber & Iron Belcha Shovel (pivoted at mid-handle hand grip so scoop dips forward-down!) */
+/** Heavy Timber & Iron Belcha Shovel (pivoted at hand grip) */
 export function buildBelchaShovel(): THREE.Group {
   const g = new THREE.Group();
-  const mWood = paintedWood({ base: "#946234", width: 0.08, grain: 1.1, seed: 71 });
+  const wp = woodPBRPair("#946234", 71, { rows: 4, rep: [1, 2] });
+  const mWood = new THREE.MeshStandardMaterial({
+    map: wp.map, normalMap: wp.normalMap, roughnessMap: wp.roughnessMap, roughness: 0.78,
+  });
   const mp = metalPair("#868e96", "#664024", 72);
-  const mBlade = new THREE.MeshStandardMaterial({ map: mp.map, bumpMap: mp.bump, bumpScale: 0.01, roughness: 0.48, metalness: 0.55 });
+  const mBlade = new THREE.MeshStandardMaterial({
+    map: mp.map, normalMap: mp.normalMap, roughness: 0.42, metalness: 0.65, envMapIntensity: 1.5,
+  });
   const sp = sawdustPair([1, 1], 313);
-  const mSaw = new THREE.MeshStandardMaterial({ map: sp.map, bumpMap: sp.bump, bumpScale: 0.015, roughness: 0.9 });
+  const mSaw = new THREE.MeshStandardMaterial({
+    map: sp.map, normalMap: sp.normalMap, roughness: 0.92,
+  });
 
   const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 1.32, 10), mWood);
   handle.position.y = 0.08; handle.castShadow = true;
@@ -744,11 +1095,11 @@ export function buildBelchaShovel(): THREE.Group {
   return g;
 }
 
-/** Overflowing Clay Matka Kettle & Animated Brass Cup Chai Splash ("chaiwala ki chai chhalakti hai") */
+/** Chaiwala Brass Cup + Masala Tea Splash */
 export function buildChaiwalaSplash(): { group: THREE.Group; setSplash: (k: number) => void } {
   const g = new THREE.Group();
-  const mBrass = new THREE.MeshStandardMaterial({ color: "#dfa83c", metalness: 0.72, roughness: 0.28 });
-  const mTea = new THREE.MeshStandardMaterial({ color: "#c97b36", roughness: 0.22, emissive: "#5e2d0c", emissiveIntensity: 0.25 });
+  const mBrass = new THREE.MeshStandardMaterial({ color: "#dfa83c", metalness: 0.80, roughness: 0.22, envMapIntensity: 1.8 });
+  const mTea = new THREE.MeshPhysicalMaterial({ color: "#c97b36", roughness: 0.12, clearcoat: 1.0, emissive: "#5e2d0c", emissiveIntensity: 0.18 });
 
   const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.048, 0.14, 14), mBrass);
   cup.castShadow = true;
@@ -776,30 +1127,7 @@ export function buildChaiwalaSplash(): { group: THREE.Group; setSplash: (k: numb
   };
 }
 
-/** Solid matte-lit 3D cumulus clouds (ZERO transparent circle overlaps!) */
-export function buildCumulusCloud(x: number, y: number, z: number, scale = 1, seed = 1): THREE.Group {
-  const g = new THREE.Group();
-  const R = rnd(seed * 47 + 7);
-  const mCloud = onceMat("solidCloudMat", () => new THREE.MeshStandardMaterial({
-    color: "#f4f8ff", roughness: 0.98, metalness: 0.0, emissive: "#b8c9e6", emissiveIntensity: 0.22,
-  }));
-  for (const [cx, cy, cz, r] of [
-    [-2.4, -0.1, 0.1, 1.35],
-    [-1.0, 0.65, 0.25, 1.85],
-    [0.8, 0.85, -0.15, 2.0],
-    [2.3, 0.15, 0.1, 1.55],
-    [0.0, -0.25, -0.2, 2.15],
-  ] as const) {
-    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r * scale * (0.9 + 0.16 * R()), 2), mCloud);
-    m.scale.set(1.42, 0.56, 0.85);
-    m.position.set(cx * scale, cy * scale, cz * scale);
-    g.add(m);
-  }
-  g.position.set(x, y, z);
-  return g;
-}
-
-/** Rolling horizon hills using smooth earthy spheres (never blocky striped pyramids) */
+/** Rolling horizon hills */
 export function buildHorizonHills(g: THREE.Group, seed: number, yBase = 0, radiusDist = 42, colA = "#5d734b", colB = "#75856c") {
   const mA = onceMat(`hill_${colA}_${seed}`, () => new THREE.MeshStandardMaterial({ color: colA, roughness: 0.95 }));
   const mB = onceMat(`hill_${colB}_${seed}`, () => new THREE.MeshStandardMaterial({ color: colB, roughness: 0.95 }));
@@ -813,7 +1141,7 @@ export function buildHorizonHills(g: THREE.Group, seed: number, yBase = 0, radiu
   }
 }
 
-/** Floating frost/snow sparkle sprite texture */
+/** Floating frost sparkle sprite texture */
 export function frostTex(): THREE.CanvasTexture {
   return cachedTex("frostGlow", 128, 128, (g, W, H) => {
     const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -823,25 +1151,4 @@ export function frostTex(): THREE.CanvasTexture {
     gr.addColorStop(1, "rgba(80,190,255,0)");
     g.fillStyle = gr; g.fillRect(0, 0, W, H);
   });
-}
-
-/** Wet feathered glistening meltwater puddle (translucent realistic wet stain, never opaque blue plastic disc!) */
-export function buildMeltPuddle(): THREE.Mesh {
-  const pTex = cachedTex("wetPuddle", 256, 256, (c, W, H) => {
-    const gr = c.createRadialGradient(128, 128, 18, 128, 128, 126);
-    gr.addColorStop(0.0, "rgba(28, 92, 132, 0.78)");
-    gr.addColorStop(0.62, "rgba(38, 114, 158, 0.55)");
-    gr.addColorStop(0.88, "rgba(56, 138, 178, 0.22)");
-    gr.addColorStop(1.0, "rgba(56, 138, 178, 0.0)");
-    c.fillStyle = gr;
-    c.fillRect(0, 0, W, H);
-  });
-  const mat = new THREE.MeshStandardMaterial({
-    map: pTex, roughness: 0.08, metalness: 0.32, transparent: true, opacity: 0.90,
-    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
-  });
-  const m = new THREE.Mesh(new THREE.CircleGeometry(1, 32), mat);
-  m.rotation.x = -Math.PI / 2;
-  m.receiveShadow = true;
-  return m;
 }
