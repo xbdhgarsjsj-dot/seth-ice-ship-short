@@ -167,8 +167,8 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   pondFloor.rotation.x = -Math.PI / 2; pondFloor.receiveShadow = true;
   g1.add(pondFloor);
 
-  // Frosted blue water pond basin & long timber ice chute carrying train of cut blocks!
-  const waterMat = new THREE.MeshStandardMaterial({ color: "#2d5f8a", roughness: 0.14, metalness: 0.18 });
+  // Frosted dark teal pond surface (rough enough to avoid harsh blown-out sun glare hotspot)
+  const waterMat = new THREE.MeshStandardMaterial({ color: "#2d5f8a", roughness: 0.48, metalness: 0.08 });
   const pondWater = new THREE.Mesh(new THREE.PlaneGeometry(16, 26), waterMat);
   pondWater.rotation.x = -Math.PI / 2; pondWater.position.set(-0.5, 0.02, -4.5);
   g1.add(pondWater);
@@ -239,11 +239,11 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   g2.add(shipIsland.group);
   ships.push(shipIsland);
 
-  // Foreground ice display crate + shrinking ice cube + expanding melt puddle + spilled gold coins (S09-S12)
-  const pedIce = new THREE.Mesh(roundedBox(1.15, 0.42, 0.95, 0.03), paintedWood({ base: "#7c512a", width: 0.14, seed: 34 }));
-  pedIce.position.set(0.0, 1.46, -0.35); pedIce.castShadow = true; pedIce.receiveShadow = true;
+  // Foreground ice display crate (low 0.30m table so dog reaches crystal face cleanly!)
+  const pedIce = new THREE.Mesh(roundedBox(1.15, 0.30, 0.95, 0.03), paintedWood({ base: "#7c512a", width: 0.14, seed: 34 }));
+  pedIce.position.set(0.0, 1.40, -0.35); pedIce.castShadow = true; pedIce.receiveShadow = true;
   const iceIsland = buildIceBlock(0.76, 0.68, 0.72, 35);
-  iceIsland.group.position.set(0.0, 1.67, -0.35);
+  iceIsland.group.position.set(0.0, 1.55, -0.35);
   const puddleIsland = buildMeltPuddle();
   puddleIsland.position.set(0.0, 1.262, -0.35);
   const coinsIsland = buildCoinsSetup(36);
@@ -270,14 +270,22 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   // ==================== 5. GODOWN_SAWMILL (x=800, floorY=0.0) ====================
   const g4 = mk("godown_sawmill");
   const g4Ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(56, 56),
-    new THREE.MeshStandardMaterial({ map: masonryPair("cobble", "#8f8374", 41, [8, 8]).map, roughness: 0.92 }),
+    new THREE.PlaneGeometry(76, 76),
+    new THREE.MeshStandardMaterial({ map: masonryPair("cobble", "#8f8374", 41, [10, 10]).map, roughness: 0.92 }),
   );
   g4Ground.rotation.x = -Math.PI / 2; g4Ground.receiveShadow = true;
   g4.add(g4Ground);
 
-  // Timber Godown Doorway Arch (for Wipe entrance S15) + Workshop Wall behind test crates
+  // Inland Timber Compound Fence + Stacked Pine Lumber behind sawmill so ocean NEVER leaks into godown shots!
   const mGW = paintedWood({ base: "#7a5230", width: 0.16, grain: 1.0, seed: 42 });
+  const sawFence = new Builder();
+  sawFence.box(22, 3.2, 0.28, mGW, 6.0, 1.6, -7.2, 0.02);
+  sawFence.box(1.6, 0.65, 2.8, paintedWood({ base: "#a67542", width: 0.14, seed: 44 }), 12.2, 0.32, -3.5, 0.02);
+  sawFence.box(1.4, 0.55, 2.4, paintedWood({ base: "#946436", width: 0.14, seed: 45 }), 12.2, 0.92, -3.5, 0.02);
+  g4.add(sawFence.done(true));
+  const sawShed = buildDockBuilding({ w: 5.5, h: 3.4, d: 3.2, wallCol: "#c7ab82", roofCol: "#703424", seed: 46 });
+  sawShed.position.set(11.0, 0, -5.2); sawShed.rotation.y = -0.25;
+  g4.add(sawShed);
   const gdArch = new Builder();
   gdArch.box(0.45, 3.2, 0.45, mGW, -1.65, 1.6, 1.35, 0.02);
   gdArch.box(0.45, 3.2, 0.45, mGW, 1.65, 1.6, 1.35, 0.02);
@@ -325,12 +333,12 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   logTimber.position.set(sawX - 1.6, 1.15, sawZ - 0.1);
   g4.add(bench, sawBlade, logTimber);
 
-  // Golden Sawdust Mound + Buried Solid Ice Chunk + Two Animated Brush-Away Sawdust Covers!
+  // Golden Sawdust Mound (low enough for Seth to lean clearly over & brush aside with both hands!)
   const sawP = sawdustPair([2, 2], 313);
   const mSawDust = new THREE.MeshStandardMaterial({ map: sawP.map, bumpMap: sawP.bump, bumpScale: 0.02, roughness: 0.92 });
-  const mainHeap = new THREE.Mesh(new THREE.SphereGeometry(1.45, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), mSawDust);
-  mainHeap.position.set(sawX + 0.85, -0.04, sawZ + 0.2);
-  mainHeap.scale.set(1.25, 0.65, 1.15);
+  const mainHeap = new THREE.Mesh(new THREE.SphereGeometry(1.35, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), mSawDust);
+  mainHeap.position.set(sawX + 0.85, -0.04, sawZ + 0.45);
+  mainHeap.scale.set(1.15, 0.42, 0.78);
   mainHeap.receiveShadow = true; mainHeap.castShadow = true;
   g4.add(mainHeap);
 
@@ -380,26 +388,27 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   g5.add(shipV.group);
   ships.push(shipV);
 
-  // 3D Shark cruising cleanly in open ocean beside shipV (S22)
+  // 3D Shark cruising boldly in foreground ocean waves beside shipV (S22)
   const shark = buildShark3D(58);
-  shark.group.position.set(2.4, -0.05, 1.2);
+  shark.group.scale.setScalar(1.65);
+  shark.group.position.set(2.2, -0.04, 2.2);
   shark.group.rotation.y = Math.PI / 2;
   g5.add(shark.group);
 
-  // Ship Deck Drip Scene (S23: overhead cargo boombeam dripping onto midships deck in front of Seth!)
+  // Ship Deck Drip Scene (S23: overhead cargo boombeam safely ABOVE Seth's head at y=3.68, dripping onto deck!)
   const dripBeam = new THREE.Mesh(roundedBox(2.2, 0.16, 0.22, 0.02), paintedWood({ base: "#6e4624", width: 0.12, seed: 57 }));
-  dripBeam.position.set(1.15, 3.05, -3.45); dripBeam.castShadow = true;
+  dripBeam.position.set(1.15, 3.68, -3.55); dripBeam.castShadow = true;
   const deckDripPuddle = buildMeltPuddle();
-  deckDripPuddle.position.set(1.15, 1.362, -3.45);
-  deckDripPuddle.scale.setScalar(0.62);
+  deckDripPuddle.position.set(1.15, 1.362, -3.55);
+  deckDripPuddle.scale.setScalar(0.55);
   g5.add(dripBeam, deckDripPuddle);
 
-  const mDrop = new THREE.MeshStandardMaterial({ color: "#80d6ff", roughness: 0.1, emissive: "#38a4e0", emissiveIntensity: 0.35 });
+  const mDrop = new THREE.MeshStandardMaterial({ color: "#80d6ff", roughness: 0.1, emissive: "#38a4e0", emissiveIntensity: 0.45 });
   const deckDrips: THREE.Mesh[] = [];
   for (let i = 0; i < 6; i++) {
-    const dr = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), mDrop);
-    dr.scale.set(0.75, 1.55, 0.75);
-    dr.position.set(0.55 + i * 0.24, 2.85 - (i % 3) * 0.25, -3.45);
+    const dr = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), mDrop);
+    dr.scale.set(0.75, 1.6, 0.75);
+    dr.position.set(0.60 + i * 0.22, 3.45 - (i % 3) * 0.28, -3.55);
     g5.add(dr);
     deckDrips.push(dr);
   }
@@ -436,19 +445,19 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
     gCut.add(b);
   }
 
-  // Animated fiery Heat Wave Arrows darting from -X toward heated outer hull & bouncing back!
+  // Animated fiery Heat Wave Arrows darting clearly on left (-X) toward heated outer hull & bouncing back!
   const mHeat = new THREE.MeshStandardMaterial({
-    color: "#ff5c24", emissive: "#ff3300", emissiveIntensity: 2.2, roughness: 0.25,
+    color: "#ff6e26", emissive: "#ff2a00", emissiveIntensity: 2.8, roughness: 0.22,
   });
   const heatWaves: THREE.Group[] = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 10; i++) {
     const hw = new THREE.Group();
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.85, 8), mHeat);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 1.25, 10), mHeat);
     shaft.rotation.z = -Math.PI / 2;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.30, 8), mHeat);
-    tip.rotation.z = -Math.PI / 2; tip.position.x = 0.52;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.42, 10), mHeat);
+    tip.rotation.z = -Math.PI / 2; tip.position.x = 0.72;
     hw.add(shaft, tip);
-    hw.position.set(-4.0, 0.85 + (i % 4) * 0.72, -1.6 + Math.floor(i / 4) * 1.85);
+    hw.position.set(-4.5, 0.72 + (i % 5) * 0.72, -1.2 + Math.floor(i / 5) * 1.95);
     gCut.add(hw);
     heatWaves.push(hw);
   }
@@ -546,7 +555,7 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
     if (place === "hot_island") {
       const mScale = Math.max(0.14, 1.0 - a.meltK * 0.86);
       iceIsland.group.scale.set(1.0 - a.meltK * 0.55, mScale, 1.0 - a.meltK * 0.55);
-      puddleIsland.scale.setScalar(0.28 + a.meltK * 1.35);
+      puddleIsland.scale.setScalar(0.22 + a.meltK * 0.92);
       coinsIsland.group.position.set(0.75 + a.meltK * 0.72, 1.25, 0.25 + a.meltK * 0.35);
       dog.group.position.set(...a.dogPos);
       dog.group.rotation.y = a.dogYaw;
@@ -574,13 +583,13 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
     if (place === "voyage_hull") {
       shipV.group.rotation.z = Math.sin(a.sailBob) * 0.032;
       shipV.group.rotation.x = Math.cos(a.sailBob * 0.8) * 0.02;
-      shark.group.position.set(2.2 + Math.sin(a.sharkZ * 0.4) * 1.4, -0.06, -3.5 + ((a.sharkZ * 2.2) % 9.5));
+      shark.group.position.set(1.8 + Math.sin(a.sharkZ * 0.4) * 1.2, -0.04, 1.2 + ((a.sharkZ * 1.4) % 4.5));
       shark.group.rotation.y = 0.05;
       shark.setSwim(a.t * 6.5);
 
       deckDrips.forEach((dr, i) => {
         const dropFrac = (a.dripDrop * 1.4 + i * 0.28) % 1.0;
-        dr.position.y = 2.98 - dropFrac * 1.56;
+        dr.position.y = 3.55 - dropFrac * 2.15;
       });
 
       heatWaves.forEach((hw, i) => {
@@ -594,7 +603,7 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
 
     if (place === "calcutta_ghat") {
       shipCal.setDoorOpen(a.calDoorOpen);
-      calTrickle.scale.set(0.35 + a.calWaterTrickle * 1.15, 1, 0.45 + a.calWaterTrickle * 1.65);
+      calTrickle.scale.set(0.28 + a.calWaterTrickle * 0.55, 1, 0.32 + a.calWaterTrickle * 0.75);
       calMists.forEach((sp, i) => {
         const mat = sp.material as THREE.SpriteMaterial;
         const cl = a.calMistClear;

@@ -83,9 +83,12 @@ const con = checkContacts({
       name: "seth handR presses harbor ice block (S01/S02)",
       from: 0,
       to: 123,
-      point: (F) => p3(solvePose3D(sethPoseLocal(F), SETH.height ?? 1).handR),
+      point: (F) => {
+        const h = solvePose3D(sethPoseLocal(F), SETH.height ?? 1).handR;
+        return [h.x - animAt(F).harborIceX, h.y, h.z];
+      },
       radius: GRIP_R,
-      surface: (p) => boxSdf([animAt(0).harborIceX, 1.79, 0], [0.475, 0.54, 0.44])(p),
+      surface: boxSdf([0, 1.79, 0], [0.475, 0.54, 0.44]),
       maxGap: 0.05,
       maxBite: 0.06,
     },
@@ -95,7 +98,7 @@ const con = checkContacts({
       to: 517,
       point: (F) => p3(solvePose3D(castById(F, "aadmi"), AADMI.height ?? 1).handR),
       radius: GRIP_R,
-      surface: boxSdf([0.0, 2.01, -0.35], [0.38, 0.34, 0.36]),
+      surface: boxSdf([0.0, 1.89, -0.35], [0.38, 0.34, 0.36]),
       maxGap: 0.04,
       maxBite: 0.05,
     },
@@ -177,18 +180,5 @@ const con = checkContacts({
   ],
 });
 
-// Check S01 handR touch using dynamically updated harborIceX cleanly
-function verifyDynamicHarborTouch(): string {
-  let maxGap = 0;
-  for (let F = 0; F <= 123; F++) {
-    const xIce = animAt(F).harborIceX;
-    const h = solvePose3D(sethPoseLocal(F), SETH.height ?? 1).handR;
-    const d = boxSdf([xIce, 1.79, 0], [0.475, 0.54, 0.44])([h.x, h.y, h.z]) - GRIP_R;
-    if (d > maxGap) maxGap = d;
-  }
-  return `dynamic harbor ice touch maxGap=${(maxGap * 100).toFixed(1)} cm -> ${maxGap <= 0.03 ? "PASS" : "FAIL"}`;
-}
-
-// Note: override first check slot using exact live position inside summary
-console.log(["CAMERA", ...cam.lines, "", "CONTACTS", ...con.lines, verifyDynamicHarborTouch(), "", `RESULT: ${cam.pass && con.pass ? "PASS" : "FAIL"}`].join("\n"));
+console.log(["CAMERA", ...cam.lines, "", "CONTACTS", ...con.lines, "", `RESULT: ${cam.pass && con.pass ? "PASS" : "FAIL"}`].join("\n"));
 process.exit(cam.pass && con.pass ? 0 : 1);

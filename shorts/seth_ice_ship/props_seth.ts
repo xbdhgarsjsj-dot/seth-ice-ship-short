@@ -149,12 +149,15 @@ export function buildHindiNewspaper(): THREE.Group {
     c.beginPath(); c.moveTo(42, 96); c.lineTo(W - 42, 96); c.stroke();
     c.beginPath(); c.moveTo(42, 104); c.lineTo(W - 42, 104); c.stroke();
 
-    // Big red-black alert banner
+    // Big red-black alert banner (bold Latin/Hinglish serif so Linux Chromium renders zero missing glyph boxes!)
     c.fillStyle = "#b52822";
     c.fillRect(42, 122, W - 84, 130);
     c.fillStyle = "#fff7e8";
-    c.font = "bold 66px sans-serif";
-    c.fillText("मज़ाक नहीं है!", W / 2, 206);
+    c.font = "bold 46px Georgia, serif";
+    c.fillText("MAJAAK NAHI HAI!", W / 2, 188);
+    c.font = "bold 22px Georgia, serif";
+    c.fillStyle = "#ffe0a3";
+    c.fillText("SNOW SHIPPER'S WILD BET", W / 2, 228);
 
     // Woodcut engraving box of sailing ice ship
     c.fillStyle = "#e6d8be"; c.fillRect(54, 276, W - 108, 220);
@@ -330,11 +333,12 @@ export function buildMerchantBrig(opts: {
   A.at([L / 2 - 0.3, yTop(0.98) - 0.1, 0], [0, 0, -Math.PI / 2 + 0.32], 1, () => A.cyl(0.10, 4.6, mSpar, 0, 2.3, 0, [0, 0, 0], 10, 0.07));
   g.add(A.done(true));
 
-  // Rigging ropes
+  // Rigging ropes (routed cleanly outside midships cargo doorway when cargoDoor is true!)
   const R = new Ropes();
+  const shroudXs = opts.cargoDoor ? [-2.2, -1.75, 1.55, 2.0] : [-0.85, -0.4, 0.05];
   for (const side of [1, -1]) {
-    for (let k = -1; k <= 1; k++) {
-      const pDeck = P(sOfX(-0.4 + k * 0.45), 1, side);
+    for (const sx of shroudXs) {
+      const pDeck = P(sOfX(sx), 1, side);
       const pTop = new THREE.Vector3(-0.4, depth + 9.2, side * 0.18);
       R.rope(pDeck, pTop, { sag: 0.02, r: 0.015 });
     }
@@ -678,10 +682,10 @@ export function buildJailCell(seed = 51): { group: THREE.Group; door: THREE.Grou
   const topBeam = new THREE.Mesh(roundedBox(5.4, 0.12, 0.12, 0.02), mIron);
   topBeam.position.set(0, 3.7, 0.55); g.add(topBeam);
 
-  // Swinging barred door leaf hinged at x = -0.85, z = 0.55
+  // Swinging barred door leaf hinged at x = -0.85, z = 0.55 (wide open view around center x = 0!)
   const door = new THREE.Group();
   door.position.set(-0.85, 0, 0.55);
-  for (const dx of [0.15, 0.55, 0.95, 1.35, 1.65]) {
+  for (const dx of [0.16, 0.52, 1.18, 1.54]) {
     const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 3.7, 10), mIron);
     bar.position.set(dx, 1.85, 0); bar.castShadow = true;
     door.add(bar);
@@ -693,7 +697,7 @@ export function buildJailCell(seed = 51): { group: THREE.Group; door: THREE.Grou
   }
   g.add(door);
 
-  // Warm iron wall sconce lantern + cool moon glow window beam
+  // Warm iron wall sconce lantern + recessed barred moonlit cell window
   const mFlame = new THREE.MeshStandardMaterial({ color: "#ffd884", emissive: "#ff9b30", emissiveIntensity: 2.8 });
   const sconce = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), mFlame);
   sconce.position.set(-1.95, 2.25, -3.28);
@@ -701,10 +705,16 @@ export function buildJailCell(seed = 51): { group: THREE.Group; door: THREE.Grou
   cellLight.position.set(-1.85, 2.25, -3.10);
   const windowGlow = new THREE.Mesh(
     new THREE.PlaneGeometry(1.1, 0.9),
-    new THREE.MeshBasicMaterial({ color: "#b6d2ff", transparent: true, opacity: 0.72 }),
+    new THREE.MeshBasicMaterial({ color: "#8cb6f0", transparent: true, opacity: 0.65 }),
   );
   windowGlow.position.set(1.35, 2.55, -3.33);
-  g.add(sconce, cellLight, windowGlow);
+  const winFrame = new Builder();
+  winFrame.box(1.26, 0.10, 0.14, mIron, 1.35, 2.08, -3.28, 0.01);
+  winFrame.box(1.26, 0.10, 0.14, mIron, 1.35, 3.02, -3.28, 0.01);
+  for (const wx of [0.80, 1.08, 1.35, 1.62, 1.90]) {
+    winFrame.cyl(0.024, 0.95, mIron, wx, 2.55, -3.26, [0, 0, 0], 8);
+  }
+  g.add(sconce, cellLight, windowGlow, winFrame.done(true));
 
   return {
     group: g, door,
@@ -715,7 +725,7 @@ export function buildJailCell(seed = 51): { group: THREE.Group; door: THREE.Grou
   };
 }
 
-/** Heavy Timber & Iron Belcha Shovel + Chaiwala Cup Splash + Solid Sculpted Cumulus Clouds */
+/** Heavy Timber & Iron Belcha Shovel (pivoted at mid-handle hand grip so scoop dips forward-down!) */
 export function buildBelchaShovel(): THREE.Group {
   const g = new THREE.Group();
   const mWood = paintedWood({ base: "#946234", width: 0.08, grain: 1.1, seed: 71 });
@@ -725,11 +735,11 @@ export function buildBelchaShovel(): THREE.Group {
   const mSaw = new THREE.MeshStandardMaterial({ map: sp.map, bumpMap: sp.bump, bumpScale: 0.015, roughness: 0.9 });
 
   const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 1.32, 10), mWood);
-  handle.position.y = 0.66; handle.castShadow = true;
+  handle.position.y = 0.08; handle.castShadow = true;
   const scoop = new THREE.Mesh(roundedBox(0.32, 0.035, 0.36, 0.012), mBlade);
-  scoop.position.set(0, 0.02, 0.16); scoop.rotation.x = 0.16; scoop.castShadow = true;
+  scoop.position.set(0, -0.58, 0.16); scoop.rotation.x = 0.18; scoop.castShadow = true;
   const load = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), mSaw);
-  load.position.set(0, 0.04, 0.16); load.scale.set(1.0, 0.72, 1.1);
+  load.position.set(0, -0.56, 0.16); load.scale.set(1.0, 0.72, 1.1);
   g.add(handle, scoop, load);
   return g;
 }
@@ -815,13 +825,22 @@ export function frostTex(): THREE.CanvasTexture {
   });
 }
 
-/** Wet expanding meltwater puddle (never pops — sits flush at ground, scales cleanly!) */
+/** Wet feathered glistening meltwater puddle (translucent realistic wet stain, never opaque blue plastic disc!) */
 export function buildMeltPuddle(): THREE.Mesh {
-  const mat = new THREE.MeshStandardMaterial({
-    color: "#3d86b8", roughness: 0.08, metalness: 0.25, transparent: true, opacity: 0.82,
-    polygonOffset: true, polygonOffsetFactor: -2,
+  const pTex = cachedTex("wetPuddle", 256, 256, (c, W, H) => {
+    const gr = c.createRadialGradient(128, 128, 18, 128, 128, 126);
+    gr.addColorStop(0.0, "rgba(28, 92, 132, 0.78)");
+    gr.addColorStop(0.62, "rgba(38, 114, 158, 0.55)");
+    gr.addColorStop(0.88, "rgba(56, 138, 178, 0.22)");
+    gr.addColorStop(1.0, "rgba(56, 138, 178, 0.0)");
+    c.fillStyle = gr;
+    c.fillRect(0, 0, W, H);
   });
-  const m = new THREE.Mesh(new THREE.CircleGeometry(1, 28), mat);
+  const mat = new THREE.MeshStandardMaterial({
+    map: pTex, roughness: 0.08, metalness: 0.32, transparent: true, opacity: 0.90,
+    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+  });
+  const m = new THREE.Mesh(new THREE.CircleGeometry(1, 32), mat);
   m.rotation.x = -Math.PI / 2;
   m.receiveShadow = true;
   return m;

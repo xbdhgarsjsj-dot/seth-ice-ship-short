@@ -89,8 +89,8 @@ const Inner: React.FC = () => {
       if (c.attachProp === "belcha") {
         showBelcha = true;
         belcha.visible = true;
-        belcha.position.set(res.joints.handR.x, res.joints.handR.y - 0.12, res.joints.handR.z + 0.08);
-        belcha.rotation.set(1.12, c.pose.turn, -0.22);
+        belcha.position.set(res.joints.handR.x, res.joints.handR.y, res.joints.handR.z);
+        belcha.rotation.set(-0.72, c.pose.turn, 0.18);
       } else if (c.attachProp === "chaiCup") {
         showChai = true;
         W.sets.chaiSplashPos.visible = true;

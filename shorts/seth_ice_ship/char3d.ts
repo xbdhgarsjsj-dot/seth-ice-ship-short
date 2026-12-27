@@ -528,7 +528,8 @@ function buildHead3D(
       visor.scale.setScalar(s);
       g.add(dome, visor);
       if (sty.headwear.t === "captain" && sty.headwear.trim) {
-        const band = new THREE.Mesh(onceGeo("capBand", () => new THREE.CylinderGeometry(0.139, 0.139, 0.022, 20)), onceMat(`trim_${sty.headwear.trim}`, () => new THREE.MeshStandardMaterial({ color: sty.headwear.trim, metalness: 0.65, roughness: 0.3 })));
+        const capTrim = sty.headwear.trim;
+        const band = new THREE.Mesh(onceGeo("capBand", () => new THREE.CylinderGeometry(0.139, 0.139, 0.022, 20)), onceMat(`trim_${capTrim}`, () => new THREE.MeshStandardMaterial({ color: capTrim, metalness: 0.65, roughness: 0.3 })));
         band.position.set(0, 0.062 * s, -0.004 * s);
         band.scale.setScalar(s);
         g.add(band);
@@ -558,8 +559,7 @@ export function buildChar3D(pose: CharPose3D, sty: CharStyle3D): { group: THREE.
     map: kPair.map, bumpMap: kPair.bump, bumpScale: 0.008, roughness: 0.85,
   }));
   const dPair = fabricPair(sty.dhotiCol, sty.seed + 7, {
-    stripeCol: sty.dhotiType === "dhoti" ? "#8a2c24" : undefined,
-    stripePos: sty.dhotiType === "dhoti" ? [0.06] : undefined,
+    weaveStrength: 0.55,
     rep: [2, 2],
   });
   const matDhoti = onceMat(`dhoti_${sty.id}`, () => new THREE.MeshStandardMaterial({
@@ -684,9 +684,9 @@ export function buildChar3D(pose: CharPose3D, sty: CharStyle3D): { group: THREE.
     const isDhoti = (sty.dhotiType ?? "dhoti") === "dhoti";
     limbSegment(g, trash, hip, knee, (isDhoti ? 0.095 : 0.078) * s, (isDhoti ? 0.072 : 0.062) * s, matDhoti);
     if (isDhoti) {
-      const midShin = knee.clone().lerp(ankle, 0.48);
-      limbSegment(g, trash, knee, midShin, 0.066 * s, 0.052 * s, matDhoti);
-      limbSegment(g, trash, midShin, ankle, 0.044 * s, 0.036 * s, matSkin);
+      const midShin = knee.clone().lerp(ankle, 0.72);
+      limbSegment(g, trash, knee, midShin, 0.070 * s, 0.054 * s, matDhoti);
+      limbSegment(g, trash, midShin, ankle, 0.042 * s, 0.036 * s, matSkin);
     } else {
       limbSegment(g, trash, knee, ankle, 0.058 * s, 0.045 * s, matDhoti);
     }

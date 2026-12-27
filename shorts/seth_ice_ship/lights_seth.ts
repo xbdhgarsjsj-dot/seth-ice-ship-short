@@ -173,12 +173,12 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
 
   // Visible Sun & Moon globes (orbit rapidly across sky in S22 sea time-lapse!)
   const sunMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(26, 20, 16),
+    new THREE.SphereGeometry(16, 20, 16),
     new THREE.MeshBasicMaterial({ color: "#fff2a8", fog: false, toneMapped: false }),
   );
   sunMesh.renderOrder = -8; sunMesh.frustumCulled = false;
   const moonMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(20, 20, 16),
+    new THREE.SphereGeometry(12, 20, 16),
     new THREE.MeshBasicMaterial({ color: "#dce8ff", fog: false, toneMapped: false }),
   );
   moonMesh.renderOrder = -8; moonMesh.frustumCulled = false;
@@ -267,9 +267,9 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
         mixK = nightK;
 
         sunMesh.visible = true;
-        sunMesh.position.copy(cam.position).add(new THREE.Vector3(sx * 520, sy * 340 + 40, -480));
+        sunMesh.position.copy(cam.position).add(new THREE.Vector3(sx * 420, sy * 220 + 200, -520));
         moonMesh.visible = true;
-        moonMesh.position.copy(cam.position).add(new THREE.Vector3(-sx * 520, -sy * 340 + 40, -480));
+        moonMesh.position.copy(cam.position).add(new THREE.Vector3(-sx * 420, -sy * 220 + 200, -520));
       } else {
         sunMesh.visible = A.halo > 0.6;
         sunMesh.position.copy(cam.position).addScaledVector(sun, 620);
@@ -298,8 +298,8 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
 
       halo.visible = haloA > 0.15;
       halo.position.copy(cam.position).addScaledVector(sun, 600);
-      halo.scale.setScalar(175);
-      (halo.material as THREE.SpriteMaterial).opacity = Math.min(0.62, 0.35 * haloA);
+      halo.scale.setScalar(105);
+      (halo.material as THREE.SpriteMaterial).opacity = Math.min(0.42, 0.25 * haloA);
       (halo.material as THREE.SpriteMaterial).color.copy(cWarm);
 
       skyDomeMat.uniforms.uTop.value.copy(cTop);

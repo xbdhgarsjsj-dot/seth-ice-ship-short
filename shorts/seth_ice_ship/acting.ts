@@ -231,17 +231,17 @@ export function sethPoseLocal(F: number): CharPose3D {
   if (sh.id === "S18_brush_bura" || sh.id === "S19_cu_smile") {
     const bk = ramp(f, 1094, 1122);
     const hx = sh.id === "S18_brush_bura" ? 9.85 : 10.45;
-    const hz = sh.id === "S18_brush_bura" ? -1.48 : -0.55;
+    const hz = sh.id === "S18_brush_bura" ? -1.66 : -0.55;
     const turn = sh.id === "S18_brush_bura" ? 0.0 : -0.15;
     if (sh.id === "S18_brush_bura") {
       return {
-        hips: [hx, 0.78, hz],
+        hips: [hx, 0.82, hz],
         turn,
-        lean: [0.35, 0],
+        lean: [0.40, 0],
         breath: br,
         ...stanceFeet(hx, 0, hz, turn, 0.16),
-        handR: [9.85 + 0.18 + bk * 0.48, 0.60, -1.04],
-        handL: [9.85 - 0.18 - bk * 0.48, 0.60, -1.04],
+        handR: [9.85 + 0.18 + bk * 0.48, 0.62, -1.04],
+        handL: [9.85 - 0.18 - bk * 0.48, 0.62, -1.04],
         face: { mood: "focus", blink: blk },
       };
     }
@@ -369,7 +369,7 @@ export function activeCast3D(F: number): ActiveChar3D[] {
       breath: br,
       headYaw: 0.65,
       ...stanceFeet(hx, fy + jumpY, hz, turn, 0.14),
-      handR: f < 518 ? [0.35, fy + 1.00, -0.35] : charLocal(hx, hz, turn, 0.32, fy + 1.48 + jumpY, 0.22),
+      handR: f < 518 ? [0.35, fy + 0.88, -0.35] : charLocal(hx, hz, turn, 0.32, fy + 1.48 + jumpY, 0.22),
       handL: charLocal(hx, hz, turn, -0.28, fy + 1.24 + jumpY, 0.24),
       face: { mood: f >= 518 ? "shock" : "taunt", blink: blk, mouthOpen: f >= 518 ? 0.92 : 0.25 },
     });

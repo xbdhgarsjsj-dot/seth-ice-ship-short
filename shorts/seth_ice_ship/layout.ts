@@ -90,7 +90,8 @@ function seg(f: number, keys: { f: number; pos: [number, number, number]; target
   for (let i = 0; i < keys.length - 1; i++) {
     const A = keys[i], B = keys[i + 1];
     if (f >= A.f && f <= B.f) {
-      const k = sm((f - A.f) / Math.max(1, B.f - A.f));
+      const t = clamp01((f - A.f) / Math.max(1, B.f - A.f));
+      const k = 0.65 * t + 0.35 * sm(t); // continuous non-zero velocity at shot tails so camera never goes static!
       return {
         pos: lerp3(A.pos, B.pos, k),
         target: lerp3(A.target, B.target, k),
@@ -183,17 +184,17 @@ export function camLocal(F: number): CamLocal {
       ]);
 
     case "S10_dog_lick":
-      // Steady MS on Kutta licking & getting pink tongue stuck on ice block
+      // Front-left 3/4 MS clearly showing Kutta's face, wide eyes & pink tongue stuck right onto the crystal corner!
       return seg(f, [
-        { f: 549, pos: [-0.52, 2.02, 1.58], target: [-0.45, 1.82, -0.35], fov: 82, roll: 0 },
-        { f: 585, pos: [-0.48, 1.98, 1.44], target: [-0.45, 1.82, -0.35], fov: 79, roll: 0 },
+        { f: 549, pos: [-1.05, 1.92, 1.12], target: [-0.42, 1.76, -0.25], fov: 82, roll: 0 },
+        { f: 585, pos: [-0.94, 1.88, 0.92], target: [-0.42, 1.76, -0.25], fov: 78, roll: 0 },
       ]);
 
     case "S11_island_melt":
-      // Locked sunset time-lapse: minimal subtle breathing drift while block melts & coins wash away
+      // Sunset time-lapse with subtle live push-in while block melts & coins wash away
       return seg(f, [
-        { f: 586, pos: [0.42, 2.45, 1.95], target: [0.25, 1.85, -0.35], fov: 84, roll: 0 },
-        { f: 674, pos: [0.46, 2.38, 1.82], target: [0.28, 1.78, -0.30], fov: 82, roll: 0 },
+        { f: 586, pos: [0.45, 2.45, 2.08], target: [0.25, 1.80, -0.35], fov: 86, roll: 0 },
+        { f: 674, pos: [0.35, 2.28, 1.52], target: [0.28, 1.75, -0.30], fov: 80, roll: 0 },
       ]);
 
     case "S12a_ship2":
@@ -264,10 +265,10 @@ export function camLocal(F: number): CamLocal {
       ]);
 
     case "S18_brush_bura":
-      // Tight push-in on sawdust mound as hands sweep aside bura revealing solid gleaming ice chunk!
+      // Elevated 3/4 view over low sawdust mound showing both hands clearly sweeping aside bura off solid gleaming ice chunk!
       return seg(f, [
-        { f: 1092, pos: [9.85, 1.22, 0.95], target: [9.85, 0.56, -1.02], fov: 80, roll: 0 },
-        { f: 1127, pos: [9.85, 0.98, 0.25], target: [9.85, 0.58, -1.02], fov: 75, roll: 0 },
+        { f: 1092, pos: [9.85, 1.58, 0.62], target: [9.85, 0.72, -1.05], fov: 82, roll: 0 },
+        { f: 1127, pos: [9.85, 1.38, 0.12], target: [9.85, 0.72, -1.05], fov: 78, roll: 0 },
       ]);
 
     case "S19_cu_smile":
@@ -292,25 +293,25 @@ export function camLocal(F: number): CamLocal {
       ]);
 
     case "S22_sea_timelapse":
-      // Locked ocean wide shot: rapid sun-moon rotation & Shark cruising right alongside ship!
+      // Ocean wide shot: rapid sun-moon rotation & Shark cruising visibly in foreground waves beside ship!
       return seg(f, [
-        { f: 1309, pos: [3.25, 2.65, 8.95], target: [1.25, 1.85, -2.50], fov: 92, roll: 0 },
-        { f: 1374, pos: [3.42, 2.72, 8.80], target: [1.28, 1.88, -2.50], fov: 92, roll: 0 },
+        { f: 1309, pos: [3.20, 2.65, 9.20], target: [1.35, 1.95, -2.10], fov: 92, roll: 0 },
+        { f: 1374, pos: [3.85, 2.82, 8.20], target: [1.45, 2.02, -1.80], fov: 88, roll: 0 },
       ]);
 
     case "S23_deck_drip":
-      // Deck MS on ocean ship: dripping water onto wooden deck beside Seth as he freezes/recoils in dread
+      // Clear unobstructed MS on ship deck: sparkling water drops falling between lens & recoiling Seth!
       return seg(f, [
-        { f: 1375, pos: [2.25, 2.90, -1.35], target: [1.15, 2.48, -3.85], fov: 84, roll: 2 },
-        { f: 1431, pos: [2.05, 2.82, -1.85], target: [1.15, 2.52, -3.95], fov: 80, roll: -2 },
+        { f: 1375, pos: [2.15, 2.38, -1.95], target: [1.15, 2.22, -4.05], fov: 84, roll: 2 },
+        { f: 1431, pos: [2.02, 2.34, -2.25], target: [1.15, 2.22, -4.05], fov: 80, roll: -2 },
       ]);
 
     case "S24_cutaway_heat":
-      // Push up to open cutaway sawdust strata (world z <= -14.9) showing red heat waves stopped by air bubbles!
+      // Cross-section framing Fiery RED Heat Arrows (left) -> Golden Sawdust & Air Bubbles (center) -> Solid 180T Ice Wall (right)!
       return seg(f, [
-        { f: 1432, pos: [-2.25, 3.25, -11.4], target: [-1.45, 2.95, -16.8], fov: 88, roll: 0 },
-        { f: 1485, pos: [-1.95, 3.12, -12.7], target: [-1.35, 2.95, -17.5], fov: 86, roll: -2 },
-        { f: 1538, pos: [-1.65, 3.05, -14.1], target: [-1.15, 2.95, -18.2], fov: 84, roll: 1 },
+        { f: 1432, pos: [-2.85, 3.05, -10.8], target: [-1.95, 2.90, -16.5], fov: 92, roll: 0 },
+        { f: 1485, pos: [-2.62, 2.98, -11.9], target: [-1.85, 2.90, -17.0], fov: 90, roll: -2 },
+        { f: 1538, pos: [-2.38, 2.94, -12.9], target: [-1.72, 2.90, -17.5], fov: 88, roll: 1 },
       ]);
 
     case "S25_cal_door":
@@ -362,9 +363,9 @@ export function animAt(F: number): SetAnimState {
   const dogPos: [number, number, number] = isRun
     ? [-0.55 + Math.sin(f * 0.1) * 0.12, 1.25, lerp(-2.6, 1.25, runK)]
     : isLick
-    ? [-0.72, 1.25, -0.35]
+    ? [-0.84, 1.25, 0.08]
     : [-1.65, 1.25, -0.85];
-  const dogYaw = isRun ? 0.08 : isLick ? Math.PI / 2 : 0.4;
+  const dogYaw = isRun ? 0.08 : isLick ? Math.PI * 0.62 : 0.4;
   const dogPhase = isRun ? t * 14 : isLick ? t * 4 : t * 2;
   const dogSpeed = isRun ? 1.0 : 0.1;
   const dogTongue = isLick ? clamp01(0.45 + 0.55 * ramp(f, 554, 572)) : 0;

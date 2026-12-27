@@ -102,14 +102,14 @@ export function fabricPair(
     const step = 4;
     const ws = opts.weaveStrength ?? 1.0;
     for (let y = 0; y < H; y += step) {
-      const slub = (R() - 0.5) * 0.14 * ws;
+      const slub = (R() - 0.5) * 0.055 * ws;
       gc.fillStyle = slub > 0 ? `rgba(255,248,235,${slub})` : `rgba(20,16,12,${-slub})`;
       gc.fillRect(0, y, W, 2);
       gb.fillStyle = (y / step) % 2 === 0 ? "#acacac" : "#646464";
       gb.fillRect(0, y, W, 2);
     }
     for (let x = 0; x < W; x += step) {
-      const slub = (R() - 0.5) * 0.14 * ws;
+      const slub = (R() - 0.5) * 0.055 * ws;
       gc.fillStyle = slub > 0 ? `rgba(255,248,235,${slub})` : `rgba(20,16,12,${-slub})`;
       gc.fillRect(x, 0, 2, H);
       gb.fillStyle = (x / step) % 2 === 0 ? "rgba(215,215,215,0.45)" : "rgba(45,45,45,0.45)";
