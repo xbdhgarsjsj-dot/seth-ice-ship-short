@@ -100,7 +100,8 @@ jobs:
           npm install --legacy-peer-deps
           npm run fetch-assets
           mkdir -p public/fonts
-          curl -fsSL --retry 3 "https://github.com/google/fonts/raw/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf" -o public/fonts/Montserrat-ExtraBold.ttf
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/montserrat/Montserrat%5Bwght%5D.ttf" -o public/fonts/Montserrat-ExtraBold.ttf \
+            || curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://github.com/google/fonts/raw/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf" -o public/fonts/Montserrat-ExtraBold.ttf
       - name: Render shard ${{ matrix.shard }} (captioned + NoCaptions, 5-frame overlap trim)
         if: steps.reuse.outputs.reused != 'true'
         shell: bash -eo pipefail {0}
