@@ -1,0 +1,213 @@
+name: Stop 3 Set Stills (20 Parallel Shards) + Checks + CIELAB Audit
+
+on:
+  workflow_dispatch:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --legacy-peer-deps
+      - name: Typecheck + pirate_ship check + seth_ice_ship checks.ts
+        shell: bash -eo pipefail {0}
+        run: |
+          npm run typecheck
+          npm run check
+          npx esbuild shorts/seth_ice_ship/checks.ts --bundle --platform=node --outfile=out/checks.cjs --log-level=error
+          mkdir -p qa_checks
+          node out/checks.cjs | tee qa_checks/checks_seth.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stop3-checks
+          path: qa_checks/
+
+  stills-shard:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Node deps & fetch Poly Haven assets & Montserrat font
+        run: |
+          npm install --legacy-peer-deps
+          npm run fetch-assets
+          mkdir -p public/fonts
+          curl -fsSL --retry 3 "https://github.com/google/fonts/raw/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf" -o public/fonts/Montserrat-ExtraBold.ttf || true
+      - name: Bundle & render Stop 3 stills shard ${{ matrix.shard }}
+        run: |
+          mkdir -p qa_shard
+          npx remotion bundle shorts/seth_ice_ship/index.ts --out-dir /tmp/bundle_seth --log=error
+          python3 - <<'PY'
+          import subprocess, time
+
+          shard = int("${{ matrix.shard }}")
+          # Shards 0..7 render 8 hero 1080p stills; Shards 8..19 render 24 key 540p stills covering ALL 7 sets & 27 beats
+          tasks = [
+              ("01_hook_push_f0", 0, "1080", "1.0"),
+              ("03_cap_refuse_f145", 145, "1080", "1.0"),
+              ("06_pond_train_f326", 326, "1080", "1.0"),
+              ("10_dog_lick_f570", 570, "1080", "1.0"),
+              ("13_jail_slam_f760", 760, "1080", "1.0"),
+              ("19_cu_smile_f1156", 1156, "1080", "1.0"),
+              ("24_cutaway_heat_f1485", 1485, "1080", "1.0"),
+              ("27b_payoff_chai_f1730", 1730, "1080", "1.0"),
+
+              ("01_hook_push_f0", 0, "540", "0.5"),
+              ("02_slip_ship_f95", 95, "540", "0.5"),
+              ("03_cap_refuse_f145", 145, "540", "0.5"),
+              ("04_coins_sold_f205", 205, "540", "0.5"),
+              ("05_akhbar_f248", 248, "540", "0.5"),
+              ("06_pond_train_f326", 326, "540", "0.5"),
+              ("07a_seth_dream_f396", 396, "540", "0.5"),
+              ("07b_gold_silli_f424", 424, "540", "0.5"),
+              ("08_dog_run_f472", 472, "540", "0.5"),
+              ("09_aadmi_shock_f525", 525, "540", "0.5"),
+              ("10_dog_lick_f570", 570, "540", "0.5"),
+              ("11_island_melt_f658", 658, "540", "0.5"),
+              ("12b_headgrab_f716", 716, "540", "0.5"),
+              ("13_jail_slam_f760", 760, "540", "0.5"),
+              ("15_godown_wipe_f905", 905, "540", "0.5"),
+              ("16b_bhusi_f958", 958, "540", "0.5"),
+              ("17_sawmill_f1045", 1045, "540", "0.5"),
+              ("18_brush_bura_f1116", 1116, "540", "0.5"),
+              ("19_cu_smile_f1156", 1156, "540", "0.5"),
+              ("20_belcha_load_f1210", 1210, "540", "0.5"),
+              ("22_sea_shark_f1342", 1342, "540", "0.5"),
+              ("23_deck_drip_f1402", 1402, "540", "0.5"),
+              ("24_cutaway_heat_f1485", 1485, "540", "0.5"),
+              ("27b_payoff_chai_f1730", 1730, "540", "0.5"),
+          ]
+          if shard < 8:
+              mine = [tasks[shard]]
+          else:
+              s540 = tasks[8:]
+              mine = [t for idx, t in enumerate(s540) if idx % 12 == (shard - 8)]
+          for name, fr, tag, scale in mine:
+              t0 = time.time()
+              outp = f"qa_shard/{name}_{tag}.png"
+              subprocess.run([
+                  "npx", "remotion", "still", "/tmp/bundle_seth", "SethIceShip", outp,
+                  f"--frame={fr}", f"--scale={scale}", "--gl=swangle", "--timeout=240000", "--log=error"
+              ], check=True)
+              print(f"[shard {shard}] {name} {tag} done in {time.time()-t0:.1f}s", flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stop3-shard-${{ matrix.shard }}
+          path: qa_shard/
+
+  compose:
+    needs: [checks, stills-shard]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+      - name: Compose Stop 3 contact sheet + hero crops + CIELAB report
+        run: |
+          python3 -m pip install --quiet numpy pillow opencv-python-headless
+          mkdir -p qa_out
+          cp dl/stop3-checks/checks_seth.txt qa_out/
+          python3 - <<'PY'
+          import glob, os, shutil
+          from PIL import Image, ImageDraw
+          import numpy as np, cv2
+
+          order = [
+              ("01_hook_push_f0", 0), ("02_slip_ship_f95", 95), ("03_cap_refuse_f145", 145),
+              ("04_coins_sold_f205", 205), ("05_akhbar_f248", 248), ("06_pond_train_f326", 326),
+              ("07a_seth_dream_f396", 396), ("07b_gold_silli_f424", 424), ("08_dog_run_f472", 472),
+              ("09_aadmi_shock_f525", 525), ("10_dog_lick_f570", 570), ("11_island_melt_f658", 658),
+              ("12b_headgrab_f716", 716), ("13_jail_slam_f760", 760), ("15_godown_wipe_f905", 905),
+              ("16b_bhusi_f958", 958), ("17_sawmill_f1045", 1045), ("18_brush_bura_f1116", 1116),
+              ("19_cu_smile_f1156", 1156), ("20_belcha_load_f1210", 1210), ("22_sea_shark_f1342", 1342),
+              ("23_deck_drip_f1402", 1402), ("24_cutaway_heat_f1485", 1485), ("27b_payoff_chai_f1730", 1730),
+          ]
+          found = {}
+          for p in glob.glob("dl/stop3-shard-*/*.png"):
+              fn = os.path.basename(p)
+              found[fn] = p
+              shutil.copy2(p, f"qa_out/{fn}")
+
+          cielab_lines = []
+          for name, fr in order:
+              p = found.get(f"{name}_540.png")
+              if not p:
+                  cielab_lines.append(f"{name:24s} f={fr:4d} | MISSING")
+                  continue
+              bgr = cv2.imread(p)
+              lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+              L = lab[:, :, 0] * (100.0 / 255.0)
+              a = lab[:, :, 1] - 128.0
+              b = lab[:, :, 2] - 128.0
+              C = np.sqrt(a*a + b*b)
+              L50, L90 = np.percentile(L, 50), np.percentile(L, 90)
+              C90 = np.percentile(C, 90)
+              blk = float((L < 5.0).mean() * 100.0)
+              mask = C > 12.0
+              if mask.any():
+                  ang = (np.degrees(np.arctan2(b[mask], a[mask])) + 360.0) % 360.0
+                  ob = float(((ang >= 30) & (ang < 110)).mean() * 100.0)
+                  gr = float(((ang >= 110) & (ang < 200)).mean() * 100.0)
+                  bv = float(((ang >= 200) & (ang < 320)).mean() * 100.0)
+                  pr = float(((ang >= 320) | (ang < 30)).mean() * 100.0)
+              else:
+                  ob = gr = bv = pr = 0.0
+              line = f"{name:24s} f={fr:4d} | L50={L50:4.1f} L90-50={L90-L50:4.1f} C90={C90:4.1f} blk={blk:4.1f}% | OB={ob:4.1f}% G={gr:4.1f}% BV={bv:4.1f}% PR={pr:4.1f}%"
+              print(line)
+              cielab_lines.append(line)
+
+          with open("qa_out/cielab_report.txt", "w") as fh:
+              fh.write("\n".join(cielab_lines) + "\n")
+
+          # 6x4 Contact Sheet across ALL 24 beats
+          cols, rows = 6, 4
+          tw, th, pad, hdr = 190, 338, 6, 20
+          sheet = Image.new("RGB", (cols*(tw+pad)+pad, rows*(th+hdr+pad)+pad), (20, 26, 38))
+          draw = ImageDraw.Draw(sheet)
+          for i, (name, fr) in enumerate(order):
+              p = found.get(f"{name}_540.png")
+              if not p: continue
+              r, c = divmod(i, cols)
+              x0, y0 = pad + c*(tw+pad), pad + r*(th+hdr+pad)
+              draw.text((x0+4, y0+3), f"{name[:14]}|f{fr}", fill=(240, 246, 255))
+              im = Image.open(p).resize((tw, th), Image.Resampling.LANCZOS)
+              sheet.paste(im, (x0, y0+hdr))
+          sheet.save("qa_out/contact_sheet_stop3.jpg", quality=92)
+
+          crops = []
+          for label, fn, box in [
+              ("f0_hook", "01_hook_push_f0_1080.png", (80, 220, 1000, 1280)),
+              ("f145_cap", "03_cap_refuse_f145_1080.png", (80, 220, 1000, 1280)),
+              ("f570_dog", "10_dog_lick_f570_1080.png", (80, 220, 1000, 1280)),
+              ("f760_jail", "13_jail_slam_f760_1080.png", (80, 220, 1000, 1280)),
+              ("f1156_smile", "19_cu_smile_f1156_1080.png", (80, 220, 1000, 1280)),
+              ("f1485_cut", "24_cutaway_heat_f1485_1080.png", (80, 220, 1000, 1280)),
+              ("f1730_payoff", "27b_payoff_chai_f1730_1080.png", (80, 220, 1000, 1280)),
+          ]:
+              p = found.get(fn)
+              if p:
+                  crops.append((label, Image.open(p).crop(box).resize((200, 240), Image.Resampling.LANCZOS)))
+          if crops:
+              cs = Image.new("RGB", (len(crops)*208+8, 272), (20, 26, 38))
+              cd = ImageDraw.Draw(cs)
+              for idx, (lbl, ci) in enumerate(crops):
+                  cd.text((10+idx*208, 6), lbl, fill=(240, 246, 255))
+                  cs.paste(ci, (8+idx*208, 24))
+              cs.save("qa_out/hero_crops_1080.jpg", quality=92)
+          print("Composed contact_sheet_stop3.jpg + hero_crops_1080.jpg")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stop3-stills
+          path: qa_out/

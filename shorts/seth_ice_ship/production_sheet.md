@@ -1,0 +1,13 @@
+# Production Sheet — `seth_ice_ship` (Ice King / Calcutta 100-Ton Story)
+
+- **Format:** `1080x1920`, `30 fps`, `1764` frames (`58.80 s`), Hinglish word-by-word captions at `y = 1344` (`70%` height) in `Montserrat ExtraBold`, white `#ffffff` with `12 px` `#1a1010` border.
+- **Voiceover:** Attached ElevenLabs Hindi track at exact `1.30x` speed (`58.52 s` speech -> `58.80 s`), aligned per-word (`208` Hindi/Hinglish tokens `0.000..58.477 s`).
+- **Look & Materials:** Full custom 3D textured period characters (`char3d.ts`, `tex_lib.ts`) with seamless sleeve-matched shoulder sockets, animated `sleeveRoll`, forehead/cheek `sweat` beads, live blinking eyelids & ribcage breathing inside holds, woven brocade/tweed/khadi fabric reliefs, and 7 textured 3D sets (`harbor_sell`, `frozen_pond`, `hot_island`, `jail_night`, `godown_sawmill`, `voyage_hull` + cutaway insulated hold, `calcutta_ghat`).
+
+## 27 Storyboard Beats across 7 Sets (`32` shots, `31` hard cuts)
+1. **Hook (`harbor_sell`, x=0, f0–271):** Low push-in Seth pushing sweating ice block (`S01`), block slips & sprint catch by brig (`S02`), captain shakes head in refusal (`S03`), falling gold coins & `"SOLD"` ship board (`S04`), foreground `"मज़ाक नहीं है!"` newspaper & laughing sailors (`S05`).
+2. **Sapna (`frozen_pond`, x=200, f272–437):** Crane aerial over winter snow pond & cut ice train (`S06`), Seth wide eyes MCU (`S07a`), golden coins + glowing block insert (`S07b`).
+3. **Musibat (`hot_island` -> `jail_night`, x=400 & x=600, f438–836):** Island wipe with running dog (`S08`), Aadmi touches ice -> 4f crouch + jolt leap (`S09`), Kutta pink tongue stuck (`S10`), sunset time-lapse melt + washed coins (`S11`), 2nd ship + puddle headgrab (`S12a/b`), prison bars push-in + `"dhadaam"` slam shake (`S13`), night -> dawn chin lift (`S14`).
+4. **Twist (`godown_sawmill`, x=800, f837–1166):** Doorway travel wipe -> Seth rolls sleeves up (`S15`), 3 rapid test cuts `BHUSA / BHUSI / KOYLA` (`S16a/b/c`), sawmill blade tracking & waste throw (`S17`), hands brush sawdust revealing solid block (`S18`), double-take & beaming proud smile (`S19`).
+5. **Safar (`voyage_hull`, x=1000, f1167–1538):** Dockside belcha sawdust loading (`S20`), aerial `"CALCUTTA"` ship sailing open ocean (`S21`), rapid sun-moon cycle + shark (`S22`), dripping deck recoil (`S23`), open cross-section cutaway showing trapped air pockets bouncing fiery heat waves off sawdust (`S24`).
+6. **Payoff (`calcutta_ghat`, x=1200, f1539–1763):** Calcutta sunset colonnade dock & ship cargo doors creaking open (`S25`), meltwater trickle & laughing crowd (`S26`), suspense hold push-in + cold vapor mist parting (`S27a`), crane wide reveal of gleaming 100-ton crystal stack, shocked crowd & Chaiwala spilling masala tea (`S27b`).

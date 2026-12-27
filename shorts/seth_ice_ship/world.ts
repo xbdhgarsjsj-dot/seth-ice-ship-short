@@ -1,0 +1,72 @@
+// World assembly for seth_ice_ship: animated ocean (`kit/sea.ts`), 7 detailed 3D sets, sky/mood lighting & 3D cast.
+import * as THREE from "three";
+import { staticFile } from "remotion";
+import { texturesReady, texBase } from "../../kit/materials";
+import { Sea } from "../../kit/sea";
+import { buildAllSethSets, type PlaceKey, type SetAnimState, type SethSets } from "./sets";
+import { mountSethLights, type MoodKey, type SethLights } from "./lights_seth";
+
+export interface SethWorld {
+  sets: SethSets;
+  lights: SethLights;
+  sea: Sea;
+  chars: THREE.Group;
+  load: () => Promise<void>;
+  update: (
+    mood: MoodKey,
+    place: PlaceKey,
+    cam: THREE.PerspectiveCamera,
+    anim: SetAnimState,
+  ) => void;
+}
+
+export function mountSethWorld(scene: THREE.Scene, gl: THREE.WebGLRenderer): SethWorld {
+  gl.toneMapping = THREE.NeutralToneMapping;
+  gl.toneMappingExposure = 1.02;
+
+  texBase(staticFile("tex/"));
+  const root = new THREE.Group();
+  scene.add(root);
+
+  const sea = new Sea(root);
+  const sets = buildAllSethSets(root);
+  const lights = mountSethLights(scene, gl);
+  const chars = new THREE.Group();
+  scene.add(chars);
+
+  return {
+    sets,
+    lights,
+    sea,
+    chars,
+    load: async () => {
+      await Promise.all([lights.load((p) => staticFile(p)), texturesReady()]);
+    },
+    update: (mood, place, cam, anim) => {
+      const { sun, sunCol } = lights.apply(mood, cam, {
+        sunsetMix: anim.sunsetMix,
+        dawnMix: anim.dawnMix,
+        celestialPhase: anim.celestialPhase,
+      });
+      lights.light.fit(cam, 48, 14);
+
+      const isSunset = mood === "calcutta_sunset" || (mood === "island_sun" && anim.sunsetMix > 0.35);
+      sea.update(anim.t, cam, {
+        sun,
+        sunCol,
+        near: isSunset ? "#1e5673" : "#1b78a8",
+        far: isSunset ? "#2e4873" : "#2b6aa8",
+        crest: isSunset ? "#73b5bd" : "#6ed4eb",
+        sky: isSunset ? "#5a6ea8" : "#4082d0",
+        horizon: isSunset ? "#ffc88a" : "#cce2f7",
+        foam: "#f2f8fc",
+        stroke: 0.45,
+        sunGlint: isSunset ? 0.9 : 0.65,
+        fog: (scene.fog as THREE.Fog).color.getStyle(),
+        fogD: [25, 195],
+        warm: isSunset ? 0.8 : 0.3,
+      });
+      sets.update(place, anim, sun, sunCol, cam);
+    },
+  };
+}
