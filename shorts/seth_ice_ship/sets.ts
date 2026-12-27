@@ -195,12 +195,13 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   // Frosted dark teal pond surface with subtle crisp ice sky reflection
   const pondIceP = frostIcePBR(23, [4, 4]);
   const waterMat = new THREE.MeshPhysicalMaterial({
-    color: "#1f4e73", roughness: 0.22, metalness: 0.08,
-    normalMap: pondIceP.normalMap, normalScale: new THREE.Vector2(0.22, 0.22),
-    clearcoat: 0.85, clearcoatRoughness: 0.16, envMapIntensity: 1.5,
+    color: "#1b4d70", roughness: 0.24, metalness: 0.06,
+    normalMap: pondIceP.normalMap, normalScale: new THREE.Vector2(0.14, 0.14),
+    clearcoat: 0.78, clearcoatRoughness: 0.18, envMapIntensity: 1.45,
   });
   const pondWater = new THREE.Mesh(new THREE.PlaneGeometry(16, 26), waterMat);
-  pondWater.rotation.x = -Math.PI / 2; pondWater.position.set(-0.5, 0.02, -4.5);
+  pondWater.rotation.x = -Math.PI / 2; pondWater.position.set(-0.5, 0.03, -4.5);
+  pondWater.receiveShadow = true;
   g1.add(pondWater);
 
   const mChute = woodMat("#704926", 25, { rows: 6, rep: [1, 4], wet: 0.4 });
@@ -270,7 +271,7 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   pedIce.position.set(0.0, 1.40, -0.35); pedIce.castShadow = true; pedIce.receiveShadow = true;
   const iceIsland = buildIceBlock(0.76, 0.68, 0.72, 35);
   iceIsland.group.position.set(0.0, 1.55, -0.35);
-  const puddleIsland = buildMeltPuddle(31, 0.85);
+  const puddleIsland = buildMeltPuddle(31, 0.68);
   puddleIsland.mesh.position.set(0.0, 1.258, -0.35);
   puddleRipples.push(puddleIsland.updateRipple);
   const coinsIsland = buildCoinsSetup(36);
@@ -282,7 +283,7 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   dog.group.position.set(-1.35, 1.25, 0.2);
 
   // Second spilled puddle for Do-Cut S12b
-  const puddleSecond = buildMeltPuddle(32, 0.85);
+  const puddleSecond = buildMeltPuddle(32, 0.68);
   puddleSecond.mesh.position.set(-2.6, 1.258, 0.45);
   puddleSecond.mesh.scale.setScalar(1.35);
   puddleRipples.push(puddleSecond.updateRipple);
@@ -372,19 +373,28 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   g4.add(bench, sawBlade, logTimber);
 
   // Golden Sawdust Mound (displaced heap + scattered InstancedMesh shavings)
-  const sawP = sawdustPair([3, 3], 313);
+  const sawP = sawdustPair([4, 4], 313);
   const mSawDust = new THREE.MeshStandardMaterial({
-    map: sawP.map, normalMap: sawP.normalMap, normalScale: new THREE.Vector2(1.15, 1.15),
-    bumpMap: sawP.bump, bumpScale: 0.025, roughness: 0.94, metalness: 0.0,
+    map: sawP.map, normalMap: sawP.normalMap, normalScale: new THREE.Vector2(1.05, 1.05),
+    bumpMap: sawP.bump, bumpScale: 0.020, roughness: 0.94, metalness: 0.0,
   });
-  const mainHeap = buildSawdustMound(1.55, 0.57, 1.05, 220, 313);
+  const mainHeap = buildSawdustMound(1.55, 0.57, 1.05, 280, 313);
   mainHeap.position.set(sawX + 0.85, -0.02, sawZ + 0.45);
   g4.add(mainHeap);
 
-  // Last clear solid ice chunk embedded inside sawdust mound (revealed in S18!)
+  // Last clear solid ice chunk nested inside frosted sawdust bed (revealed cleanly in S18 without x-ray knee clipping!)
+  const sawCradle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.46, 0.58, 0.22, 18),
+    mSawDust,
+  );
+  sawCradle.position.set(sawX + 0.85, 0.30, sawZ + 0.55);
+  g4.add(sawCradle);
+
   const heroNugget = buildIceBlock(0.56, 0.48, 0.52, 88);
   heroNugget.group.position.set(sawX + 0.85, 0.42, sawZ + 0.55);
-  heroNugget.mat.emissiveIntensity = 0.18;
+  heroNugget.mat.transmission = 0.64;
+  heroNugget.mat.roughness = 0.22;
+  heroNugget.mat.emissiveIntensity = 0.14;
   g4.add(heroNugget.group);
 
   // Sliding ice block tumbling from left into mound during S17
@@ -392,14 +402,18 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   throwNugget.group.position.set(sawX - 0.5, 0.85, sawZ + 0.5);
   g4.add(throwNugget.group);
 
-  // Organic displaced sawdust clod covers that open laterally as Seth's hands brush away buraada (`haath bura hataata hai`)
-  const coverGeo = new THREE.SphereGeometry(0.42, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  // Organic displaced sawdust clod covers with planar XZ UVs (zero foreground stretch!)
+  const coverGeo = new THREE.SphereGeometry(0.42, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55);
   const cPos = coverGeo.attributes.position as THREE.BufferAttribute;
+  const cUv = coverGeo.attributes.uv as THREE.BufferAttribute;
   for (let i = 0; i < cPos.count; i++) {
     const x = cPos.getX(i), y = cPos.getY(i), z = cPos.getZ(i);
     const n = Math.sin(x * 16 + z * 14) * Math.cos(y * 12) * 0.04;
-    cPos.setXYZ(i, x * (1 + n), y * (1 + n * 1.4), z * (1 + n));
+    const vx = x * (1 + n), vy = y * (1 + n * 1.4), vz = z * (1 + n);
+    cPos.setXYZ(i, vx, vy, vz);
+    cUv.setXY(i, 0.5 + vx * 0.9, 0.5 + vz * 0.9);
   }
+  cUv.needsUpdate = true;
   coverGeo.computeVertexNormals();
   const coverL = new THREE.Mesh(coverGeo, mSawDust);
   coverL.position.set(sawX + 0.68, 0.52, sawZ + 0.62);
@@ -471,18 +485,20 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   // INSULATED CUTAWAY SHIP HOLD (Moved to x=+26, z=-16.5 so S20/S21/S22/S23 NEVER see it behind shipV/shipDock!)
   const gCut = new THREE.Group();
   gCut.position.set(26, 1.25, -16.5);
-  const mCutWall = woodMat("#3d281a", 59, { rows: 8, rep: [2, 2], roughness: 0.78 });
+  const mCutWall = woodMat("#3d281a", 59, { rows: 6, rep: [2, 2], roughness: 0.78 });
+  const mHullVert = woodMat("#8a4224", 61, { rows: 3, rep: [1, 4], roughness: 0.74 });
+  const mHoldVert = woodMat("#4c3220", 62, { rows: 3, rep: [1, 4], roughness: 0.80 });
   const mCutRoom = new Builder();
   // Enclosed 12x9x6m cutaway showcase hold: floor, ceiling, back wall; wood+sawdust strata end cleanly at localZ = +1.5 (world z = -15.0)
   mCutRoom.box(12, 0.25, 9, mCutWall, 0, -0.12, -1.2, 0);
   mCutRoom.box(12, 0.25, 9, mCutWall, 0, 5.8, -1.2, 0);
   mCutRoom.box(12, 6, 0.25, mCutWall, 0, 2.85, -4.4, 0);
-  // Outer sun-baked hull plank on left (x=-3.2, z=-4.2..+1.5)
-  mCutRoom.box(0.28, 4.6, 5.7, woodMat("#8a4224", 61, { rows: 8 }), -3.2, 2.3, -1.35, 0.02);
+  // Outer sun-baked hull plank on left (longitudinal vertical wood planks!)
+  mCutRoom.box(0.28, 4.6, 5.7, mHullVert, -3.2, 2.3, -1.35, 0.02);
   // Thick 18-inch sawdust insulation wall cavity (x = -3.0..-1.44, z = -4.2..+1.5)
   mCutRoom.box(1.55, 4.2, 5.6, mSawDust, -2.22, 2.1, -1.35, 0.02);
   // Inner wooden hold wall (x = -1.35, z = -4.2..+1.5)
-  mCutRoom.box(0.24, 4.6, 5.7, mCutWall, -1.35, 2.3, -1.35, 0.02);
+  mCutRoom.box(0.24, 4.6, 5.7, mHoldVert, -1.35, 2.3, -1.35, 0.02);
   gCut.add(mCutRoom.done(true));
 
   // Inner solid frozen 180-ton ice masonry wall on right side of cutaway (x = +0.55)
@@ -491,18 +507,24 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
     ib.group.position.set(0.55, iy * 0.96, iz * 1.18 - 0.6);
     gCut.add(ib.group);
   }
-  const cAirMat = new THREE.MeshStandardMaterial({
-    color: "#8ceeff", emissive: "#4cd8ff", emissiveIntensity: 0.72, transparent: true, opacity: 0.80, roughness: 0.15,
+  // Delicate glossy micro air-pocket voids nested neatly inside sawdust insulation depth (zero giant pastel balls!)
+  const cAirMat = new THREE.MeshPhysicalMaterial({
+    color: "#a8f2ff", transmission: 0.72, roughness: 0.08, ior: 1.08, clearcoat: 1.0,
+    emissive: "#2fc4ff", emissiveIntensity: 0.24, envMapIntensity: 1.8, transparent: true, opacity: 0.88,
   });
-  for (let i = 0; i < 18; i++) {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.16 + (i % 3) * 0.05, 14, 12), cAirMat);
-    b.position.set(-2.22 + ((i % 3) - 1) * 0.38, 0.65 + (i % 4) * 0.78, i < 6 ? 1.46 : -3.4 + (i % 5) * 1.05);
+  for (let i = 0; i < 36; i++) {
+    const r = 0.055 + (i % 4) * 0.016;
+    const b = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), cAirMat);
+    const col = ((i * 7) % 5) - 2;
+    const row = i % 7;
+    b.position.set(-2.22 + col * 0.28, 0.42 + row * 0.56 + (i % 2) * 0.14, 1.44 - ((i * 3) % 5) * 0.22);
+    b.scale.set(1.0, 1.0, 0.55);
     gCut.add(b);
   }
 
   // Animated fiery Heat Wave Arrows darting clearly on left (-X) toward heated outer hull & bouncing back!
   const mHeat = new THREE.MeshStandardMaterial({
-    color: "#ff6e26", emissive: "#ff2a00", emissiveIntensity: 2.8, roughness: 0.22,
+    color: "#ff5818", emissive: "#e82200", emissiveIntensity: 1.35, roughness: 0.24,
   });
   const heatWaves: THREE.Group[] = [];
   for (let i = 0; i < 10; i++) {
@@ -549,14 +571,14 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   for (let row = 0; row < 2; row++) for (let col = -1; col <= 1; col++) {
     const blk = buildIceBlock(0.72, 0.68, 0.72, 110 + row * 4 + col);
     blk.group.position.set(col * 0.68, row * 0.66, 0);
-    blk.mat.emissive.set("#72e8ff");
-    blk.mat.emissiveIntensity = 0.42;
+    blk.mat.emissive.set("#5fd8ff");
+    blk.mat.emissiveIntensity = 0.14;
     cal100Stack.add(blk.group);
   }
   const calIceTop = buildIceBlock(0.78, 0.68, 0.74, 120);
   calIceTop.group.position.set(0, 1.32, 0);
-  calIceTop.mat.emissive.set("#99f2ff");
-  calIceTop.mat.emissiveIntensity = 0.55;
+  calIceTop.mat.emissive.set("#8aeaff");
+  calIceTop.mat.emissiveIntensity = 0.18;
   cal100Stack.add(calIceTop.group);
   const iceHoldLight = new THREE.PointLight("#70e8ff", 12, 8, 1.6);
   iceHoldLight.position.set(0, 1.35, 1.25);

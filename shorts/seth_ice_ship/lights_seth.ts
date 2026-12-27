@@ -161,6 +161,7 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
   const skyDomeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
+    depthTest: false,
     fog: false,
     transparent: true,
     uniforms: {
@@ -177,7 +178,7 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
         gl_FragColor = vec4(col, uAlpha);
       }`,
   });
-  const domeOverlay = new THREE.Mesh(new THREE.SphereGeometry(850, 32, 16), skyDomeMat);
+  const domeOverlay = new THREE.Mesh(new THREE.SphereGeometry(850, 48, 24), skyDomeMat);
   domeOverlay.renderOrder = -9;
   domeOverlay.frustumCulled = false;
   scene.add(domeOverlay);

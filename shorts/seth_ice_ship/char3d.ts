@@ -83,8 +83,8 @@ export interface CharStyle3D {
 
 export const RIG3D = {
   spineLen: 0.56,
-  shoulderY: 0.48,
-  shoulderX: 0.212,
+  shoulderY: 0.47,
+  shoulderX: 0.194,
   upperArm: 0.30,
   forearm: 0.27,
   hipY: 0.03,
@@ -200,15 +200,15 @@ function limbSegment(
 }
 
 function kurtaTorsoGeo(scale: number, seed: number): THREE.BufferGeometry {
-  return onceGeo(`kurta3d_${scale.toFixed(2)}_${seed}`, () => {
+  return onceGeo(`kurta3d_v2_${scale.toFixed(2)}_${seed}`, () => {
     const pts: THREE.Vector2[] = [
       new THREE.Vector2(0.001, -0.14 * scale),
-      new THREE.Vector2(0.184 * scale, -0.14 * scale),
-      new THREE.Vector2(0.175 * scale, -0.02 * scale),
-      new THREE.Vector2(0.155 * scale, 0.16 * scale),
-      new THREE.Vector2(0.182 * scale, 0.38 * scale),
-      new THREE.Vector2(0.176 * scale, 0.50 * scale),
-      new THREE.Vector2(0.088 * scale, 0.56 * scale),
+      new THREE.Vector2(0.188 * scale, -0.14 * scale),
+      new THREE.Vector2(0.180 * scale, -0.02 * scale),
+      new THREE.Vector2(0.162 * scale, 0.16 * scale),
+      new THREE.Vector2(0.188 * scale, 0.38 * scale),
+      new THREE.Vector2(0.184 * scale, 0.49 * scale),
+      new THREE.Vector2(0.092 * scale, 0.56 * scale),
       new THREE.Vector2(0.001, 0.56 * scale),
     ];
     const g = new THREE.LatheGeometry(pts, 28);
@@ -216,8 +216,8 @@ function kurtaTorsoGeo(scale: number, seed: number): THREE.BufferGeometry {
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       const ang = Math.atan2(x, z);
-      const pleat = y < 0.18 * scale ? 1 + 0.03 * Math.sin(ang * 9 + seed) : 1;
-      p.setXYZ(i, x * 1.03 * pleat, y, z * 0.74 * pleat);
+      const pleat = y < 0.18 * scale ? 1 + 0.028 * Math.sin(ang * 9 + seed) : 1;
+      p.setXYZ(i, x * 1.04 * pleat, y, z * 0.76 * pleat);
     }
     g.computeVertexNormals();
     return g;
@@ -433,8 +433,9 @@ function buildHead3D(
     cav.scale.set((mouthW / 0.05) * s, Math.max(0.25, mouthOpen) * 0.9 * s, 0.55 * s);
     g.add(cav);
     if (face.mood === "laugh" || face.mood === "proud" || face.mood === "taunt" || face.mood === "shock" || mouthOpen > 0.35) {
-      const teeth = new THREE.Mesh(onceGeo("teethGeo", () => new THREE.BoxGeometry(0.036, 0.011, 0.012)), mTeeth);
-      teeth.position.set(0, my + gap * 0.32, mz + 0.004 * s);
+      const teeth = new THREE.Mesh(onceGeo("teethArch", () => new THREE.CapsuleGeometry(0.0042, 0.024, 4, 10)), mTeeth);
+      teeth.rotation.z = Math.PI / 2;
+      teeth.position.set(0, my + gap * 0.34, mz + 0.001 * s);
       teeth.scale.setScalar(s);
       g.add(teeth);
     }
@@ -677,11 +678,24 @@ export function buildChar3D(pose: CharPose3D, sty: CharStyle3D): { group: THREE.
     torsoGroup.add(apron);
   }
 
-  const waist = new THREE.Mesh(onceGeo(`waist_${s.toFixed(2)}`, () => new THREE.SphereGeometry(0.184 * s, 20, 14)), matDhoti);
-  waist.position.set(0, -0.01 * s, 0);
-  waist.scale.set(1.06, 0.82, 0.80);
+  // Fitted inner waist/pelvis cleanly recessed inside flared kurta/coat hem (ZERO Z-fighting!)
+  const waist = new THREE.Mesh(onceGeo(`waist_in_${s.toFixed(2)}`, () => new THREE.SphereGeometry(0.158 * s, 20, 14)), matDhoti);
+  waist.position.set(0, -0.04 * s, 0);
+  waist.scale.set(0.98, 0.76, 0.72);
   waist.castShadow = true; waist.receiveShadow = true;
   torsoGroup.add(waist);
+
+  if ((sty.dhotiType ?? "dhoti") === "trousers") {
+    const beltMat = onceMat("beltLeather", () => new THREE.MeshStandardMaterial({ color: "#261810", roughness: 0.45 }));
+    const belt = new THREE.Mesh(onceGeo(`belt_${s.toFixed(2)}`, () => new THREE.TorusGeometry(0.168 * s, 0.014 * s, 8, 26)), beltMat);
+    belt.rotation.x = Math.PI / 2;
+    belt.position.set(0, 0.065 * s, 0);
+    belt.scale.set(1.04 * brScale, 0.77 * brScale, 1.0);
+    const buckle = new THREE.Mesh(onceGeo("buckleG", () => new THREE.BoxGeometry(0.034, 0.026, 0.014)), mBtn);
+    buckle.position.set(0, 0.065 * s, 0.132 * s * brScale);
+    buckle.scale.setScalar(s);
+    torsoGroup.add(belt, buckle);
+  }
 
   const neckMesh = new THREE.Mesh(onceGeo(`neck_${s.toFixed(2)}`, () => new THREE.CylinderGeometry(0.056 * s, 0.064 * s, 0.14 * s, 14)), matSkin);
   neckMesh.position.set(0, 0.59 * s, 0.005 * s);
@@ -689,14 +703,15 @@ export function buildChar3D(pose: CharPose3D, sty: CharStyle3D): { group: THREE.
   torsoGroup.add(neckMesh);
   g.add(torsoGroup);
 
-  // Articulated 3D Arms: sleeve length responds smoothly to `sleeveRoll`!
+  // Articulated 3D Arms: tailored sleeve gusset smoothly bridging chest -> shoulder socket!
   const roll = Math.min(1, Math.max(0, pose.sleeveRoll ?? 0));
   for (const [side, sh, el, ha] of [
     [1, jt.shoulderR, jt.elbowR, jt.handR],
     [-1, jt.shoulderL, jt.elbowL, jt.handL],
   ] as const) {
-    // Upper arm sleeve -> sleeve shoulder sphere matches sleeve radius cleanly
-    limbSegment(g, trash, sh, el, 0.054 * s, 0.047 * s, matKurta, 0.94);
+    const shBridge = jt.chest.clone().addScaledVector(jt.right, side * 0.138 * s).addScaledVector(jt.upDir, -0.012 * s);
+    limbSegment(g, trash, shBridge, sh, 0.058 * s, 0.051 * s, matKurta, 0.85);
+    limbSegment(g, trash, sh, el, 0.051 * s, 0.045 * s, matKurta, 0.88);
     if (roll > 0.55) {
       // Rolled up past elbow: thick cuff ring + bare forearm!
       const cuffPt = el.clone().lerp(ha, 0.14);

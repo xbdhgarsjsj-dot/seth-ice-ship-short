@@ -95,42 +95,65 @@ export function buildIceBlock(w = 0.85, h = 0.72, d = 0.78, seed = 1): {
   return { group: g, mat };
 }
 
-/** Organic reflective melting water puddle (MeshPhysicalMaterial + animated ripple normalMap) */
+/** Soft feathered radial edge alphaMap for puddles so borders blend naturally instead of hard polygon edges */
+function puddleAlphaTex(seed = 1): THREE.CanvasTexture {
+  return cachedTex(`puddleAlpha_${seed}`, 256, 256, (c, W, H) => {
+    const grd = c.createRadialGradient(W / 2, H / 2, W * 0.20, W / 2, H / 2, W * 0.49);
+    grd.addColorStop(0.0, "#ffffff");
+    grd.addColorStop(0.68, "#d4d4d4");
+    grd.addColorStop(0.88, "#555555");
+    grd.addColorStop(1.0, "#000000");
+    c.fillStyle = grd;
+    c.fillRect(0, 0, W, H);
+  }, [1, 1], false);
+}
+
+/** Organic reflective melting water puddle (MeshPhysicalMaterial + 64-pt spline + soft feathered alpha edge + ripple normalMap) */
 export function buildMeltPuddle(seed = 1, radiusBase = 0.85): {
   mesh: THREE.Mesh;
   updateRipple: (t: number) => void;
 } {
-  const shape = new THREE.Shape();
-  const pts = 28;
-  for (let i = 0; i < pts; i++) {
-    const angle = (i / pts) * Math.PI * 2;
-    const r = radiusBase + Math.sin(angle * 3 + seed * 1.7) * 0.16 + Math.cos(angle * 5 - seed * 2.3) * 0.09;
-    const px = Math.cos(angle) * r;
-    const py = Math.sin(angle) * r * 0.86;
-    if (i === 0) shape.moveTo(px, py);
-    else shape.lineTo(px, py);
+  const pts2: THREE.Vector2[] = [];
+  const count = 48;
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2;
+    const r = radiusBase + Math.sin(angle * 3 + seed * 1.7) * (radiusBase * 0.14) + Math.cos(angle * 5 - seed * 2.3) * (radiusBase * 0.07);
+    pts2.push(new THREE.Vector2(Math.cos(angle) * r, Math.sin(angle) * r * 0.86));
   }
-  shape.closePath();
+  const spline = new THREE.SplineCurve([...pts2, pts2[0]]);
+  const smoothPts = spline.getPoints(72);
+  const shape = new THREE.Shape(smoothPts);
 
-  const geo = new THREE.ShapeGeometry(shape, 28);
+  const geo = new THREE.ShapeGeometry(shape, 48);
   geo.rotateX(-Math.PI / 2);
+
+  // Re-map puddle UVs tightly into [0..1] radial bounding box so alphaMap feathers outer edge uniformly!
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
+  const span = radiusBase * 1.24;
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i), pz = pos.getZ(i);
+    uv.setXY(i, 0.5 + px / (span * 2), 0.5 + pz / (span * 1.72));
+  }
+  uv.needsUpdate = true;
 
   // Separate cloned ripple normal texture per puddle instance so .offset animates cleanly
   const baseNorm = frostIcePBR(seed + 40, [2, 2]).normalMap.clone();
   baseNorm.needsUpdate = true;
 
   const mat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color("#0b1a24"),
-    roughness: 0.03,
+    color: new THREE.Color("#091722"),
+    roughness: 0.04,
     metalness: 0.10,
-    transmission: 0.40,
+    transmission: 0.36,
     transparent: true,
-    opacity: 0.84,
+    opacity: 0.86,
+    alphaMap: puddleAlphaTex(1),
     clearcoat: 1.0,
     clearcoatRoughness: 0.02,
     normalMap: baseNorm,
     normalScale: new THREE.Vector2(0.18, 0.18),
-    envMapIntensity: 2.5,
+    envMapIntensity: 1.95,
     polygonOffset: true,
     polygonOffsetFactor: -2,
   });
@@ -545,11 +568,11 @@ export interface IslandDog {
 export function buildIslandDog(seed = 19): IslandDog {
   const g = new THREE.Group();
   const fp = animalCoatPair("dog", seed);
-  const mFur = onceMat(`dogFur2_${seed}`, () => new THREE.MeshStandardMaterial({
-    map: fp.map, normalMap: fp.normalMap, normalScale: new THREE.Vector2(0.75, 0.75),
-    roughnessMap: fp.roughnessMap, roughness: 0.88, metalness: 0.0,
+  const mFur = onceMat(`dogFur3_${seed}`, () => new THREE.MeshStandardMaterial({
+    map: fp.map, normalMap: fp.normalMap, normalScale: new THREE.Vector2(0.36, 0.36),
+    roughnessMap: fp.roughnessMap, roughness: 0.90, metalness: 0.0,
   }));
-  const mMuzzle = onceMat("dogMuzzle2", () => new THREE.MeshStandardMaterial({ color: "#f0dcc0", roughness: 0.82 }));
+  const mMuzzle = onceMat("dogMuzzle2", () => new THREE.MeshStandardMaterial({ color: "#f0dcc0", roughness: 0.86 }));
   const mNose = onceMat("dogNose2", () => new THREE.MeshPhysicalMaterial({ color: "#1c1412", roughness: 0.18, clearcoat: 0.7 }));
   const mTongue = onceMat("dogTongue2", () => new THREE.MeshPhysicalMaterial({ color: "#ef6f84", roughness: 0.25, clearcoat: 0.8 }));
   const mCollar = onceMat("dogCollar2", () => new THREE.MeshStandardMaterial({ color: "#b53324", roughness: 0.58 }));
@@ -558,23 +581,24 @@ export function buildIslandDog(seed = 19): IslandDog {
   // Contoured canine thorax -> tucked belly -> haunches lathe torso
   const torsoPts: THREE.Vector2[] = [
     new THREE.Vector2(0.01, -0.25),
-    new THREE.Vector2(0.115, -0.20),
-    new THREE.Vector2(0.125, -0.05),
-    new THREE.Vector2(0.145, 0.14),
-    new THREE.Vector2(0.125, 0.24),
+    new THREE.Vector2(0.118, -0.20),
+    new THREE.Vector2(0.128, -0.05),
+    new THREE.Vector2(0.146, 0.14),
+    new THREE.Vector2(0.124, 0.24),
     new THREE.Vector2(0.01, 0.26),
   ];
-  const torsoGeo = new THREE.LatheGeometry(torsoPts, 20);
+  const torsoGeo = new THREE.LatheGeometry(torsoPts, 24);
   torsoGeo.rotateX(Math.PI / 2);
   const torso = new THREE.Mesh(torsoGeo, mFur);
-  torso.scale.set(0.92, 1.05, 1.0);
+  torso.scale.set(0.94, 1.05, 1.0);
   torso.position.set(0, 0.34, 0);
   torso.castShadow = true; torso.receiveShadow = true;
   body.add(torso);
 
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.022, 10, 20), mCollar);
-  collar.position.set(0, 0.39, 0.21);
-  collar.rotation.x = 0.65;
+  // Snug leather collar wrapped cleanly around neck transition
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.106, 0.018, 12, 24), mCollar);
+  collar.position.set(0, 0.40, 0.22);
+  collar.rotation.x = 0.72;
   body.add(collar);
 
   const head = new THREE.Group();
@@ -641,15 +665,18 @@ export function buildIslandDog(seed = 19): IslandDog {
   body.add(tail);
 
   const legs: THREE.Group[] = [];
-  for (const [lx, lz] of [[-0.09, 0.17], [0.09, 0.17], [-0.09, -0.17], [0.09, -0.17]] as const) {
+  for (const [lx, lz] of [[-0.082, 0.165], [0.082, 0.165], [-0.082, -0.165], [0.082, -0.165]] as const) {
     const lg = new THREE.Group();
-    lg.position.set(lx, 0.24, lz);
-    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.20, 8, 12), mFur);
-    mesh.position.y = -0.11; mesh.castShadow = true;
-    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), mMuzzle);
-    paw.scale.set(0.95, 0.65, 1.25);
-    paw.position.set(0, -0.21, 0.015);
-    lg.add(mesh, paw);
+    lg.position.set(lx, 0.275, lz);
+    // Smooth shoulder/hip haunch blending cleanly into torso flank
+    const haunch = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), mFur);
+    haunch.scale.set(0.9, 1.1, 1.1);
+    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.225, 8, 12), mFur);
+    mesh.position.y = -0.13; mesh.castShadow = true;
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 10), mFur);
+    paw.scale.set(0.96, 0.62, 1.28);
+    paw.position.set(0, -0.255, 0.018);
+    lg.add(haunch, mesh, paw);
     body.add(lg); legs.push(lg);
   }
   g.add(body);
@@ -857,28 +884,34 @@ export function buildPalmTree(h = 6.2, seed = 13): THREE.Group {
   return g;
 }
 
-/** Vertex-displaced uneven Sawdust ("buraada") Mound + InstancedMesh scattered wood shavings/flakes */
-export function buildSawdustMound(rx = 1.35, h = 0.62, rz = 1.0, flakeCount = 220, seed = 313): THREE.Group {
+/** Vertex-displaced uneven Sawdust ("buraada") Mound + planar UVs + InstancedMesh scattered wood shavings/flakes */
+export function buildSawdustMound(rx = 1.35, h = 0.62, rz = 1.0, flakeCount = 280, seed = 313): THREE.Group {
   const g = new THREE.Group();
-  const sawP = sawdustPair([3, 3], seed);
+  const sawP = sawdustPair([4, 4], seed);
   const mSaw = new THREE.MeshStandardMaterial({
     map: sawP.map,
     normalMap: sawP.normalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
+    normalScale: new THREE.Vector2(1.1, 1.1),
     bumpMap: sawP.bump,
-    bumpScale: 0.025,
+    bumpScale: 0.022,
     roughness: 0.94,
     metalness: 0.0,
   });
 
-  // Subdivided uneven displaced dome
-  const geo = new THREE.SphereGeometry(1, 30, 18, 0, Math.PI * 2, 0, Math.PI * 0.52);
+  // Subdivided uneven displaced dome with planar XZ UVs so slopes have zero stretching!
+  const geo = new THREE.SphereGeometry(1, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.52);
   const p = geo.attributes.position as THREE.BufferAttribute;
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
     const bump = (Math.sin(x * 7.5 + seed) * Math.cos(z * 6.8 + y * 5.2) + Math.sin((x + z) * 14) * 0.35) * 0.08;
-    p.setXYZ(i, x * rx * (1 + bump * 0.6), y * h * (1 + bump * 1.1), z * rz * (1 + bump * 0.6));
+    const vx = x * rx * (1 + bump * 0.6);
+    const vy = y * h * (1 + bump * 1.1);
+    const vz = z * rz * (1 + bump * 0.6);
+    p.setXYZ(i, vx, vy, vz);
+    uv.setXY(i, 0.5 + (vx / (rx * 2.2)), 0.5 + (vz / (rz * 2.2)));
   }
+  uv.needsUpdate = true;
   geo.computeVertexNormals();
   const heap = new THREE.Mesh(geo, mSaw);
   heap.castShadow = true; heap.receiveShadow = true;

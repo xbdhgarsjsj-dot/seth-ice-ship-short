@@ -522,20 +522,39 @@ export function skinPair(base = "#d99e77", seed = 3): PBRTexSet {
   }, [1, 1], 1.1);
 }
 
-/** Directional brushed dog coat OR sleek counter-shaded marine shark PBR */
+/** Soft layered dog fur coat OR sleek counter-shaded marine shark PBR */
 export function animalCoatPair(kind: "dog" | "shark", seed = 15): PBRTexSet {
-  return cachedPBR(`ani2_${kind}_${seed}`, 512, 512, (gc, gh, gr, _ga, W, H) => {
+  return cachedPBR(`ani3_${kind}_${seed}`, 512, 512, (gc, gh, gr, _ga, W, H) => {
     const R = rnd(seed * 79 + 11);
     if (kind === "dog") {
-      gc.fillStyle = "#cc8f4a"; gc.fillRect(0, 0, W, H);
-      gr.fillStyle = "#e0e0e0"; gr.fillRect(0, 0, W, H); // matte ~0.88 fur
-      const cols = ["#a6692b", "#d9a259", "#e6bc78", "#855220"];
-      for (let i = 0; i < 2800; i++) {
-        const x = R() * W, y = R() * H, l = 7 + R() * 14;
-        gc.strokeStyle = cols[i % cols.length]; gc.lineWidth = 1.6;
-        gc.beginPath(); gc.moveTo(x, y); gc.lineTo(x + l, y + (R() - 0.5) * 4); gc.stroke();
-        gh.strokeStyle = i % 2 ? "#c2c2c2" : "#5e5e5e"; gh.lineWidth = 1.6;
-        gh.beginPath(); gh.moveTo(x, y); gh.lineTo(x + l, y); gh.stroke();
+      // Soft golden-tan fur base with warm subtle coat gradient (zero harsh wood-grain lines!)
+      const gBase = gc.createLinearGradient(0, 0, 0, H);
+      gBase.addColorStop(0, "#b9793a");
+      gBase.addColorStop(0.55, "#cf9150");
+      gBase.addColorStop(1, "#e8be84");
+      gc.fillStyle = gBase; gc.fillRect(0, 0, W, H);
+      gr.fillStyle = "#e6e6e6"; gr.fillRect(0, 0, W, H); // velvety matte ~0.90 fur
+
+      // Layered soft translucent feathered fur tufts & micro down
+      const tuftCols = [
+        "rgba(155,95,42,0.16)",
+        "rgba(232,190,126,0.22)",
+        "rgba(182,120,62,0.18)",
+        "rgba(250,225,180,0.18)",
+      ];
+      for (let i = 0; i < 4200; i++) {
+        const x = R() * W, y = R() * H;
+        const rw = 4 + R() * 8, rh = 2 + R() * 3.5;
+        gc.fillStyle = tuftCols[i % tuftCols.length];
+        gc.beginPath();
+        gc.ellipse(x, y, rw, rh, (R() - 0.5) * 0.45, 0, Math.PI * 2);
+        gc.fill();
+
+        const hv = Math.floor(118 + R() * 26);
+        gh.fillStyle = `rgb(${hv},${hv},${hv})`;
+        gh.beginPath();
+        gh.ellipse(x, y, rw * 0.7, rh * 0.6, 0, 0, Math.PI * 2);
+        gh.fill();
       }
     } else {
       gr.fillStyle = "#595959"; gr.fillRect(0, 0, W, H); // slick wet shark skin ~0.35
@@ -551,5 +570,5 @@ export function animalCoatPair(kind: "dog" | "shark", seed = 15): PBRTexSet {
         gc.beginPath(); gc.moveTo(gx, H * 0.36); gc.lineTo(gx - 8, H * 0.62); gc.stroke();
       }
     }
-  }, [1, 1], 2.2);
+  }, [1, 1], kind === "dog" ? 1.0 : 2.2);
 }
