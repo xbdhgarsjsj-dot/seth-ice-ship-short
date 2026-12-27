@@ -181,53 +181,53 @@ export function sethPoseLocal(F: number): CharPose3D {
       headPitch: mix(0.42, -0.06, lift),
       footR: { p: [0.16, ANKLE_Y, -1.16], heading: -0.12 },
       footL: { p: [-0.16, ANKLE_Y, -1.16], heading: 0.12 },
-      handR: [0.22, 0.56 + 0.06 * lift, -1.32],
-      handL: [-0.22, 0.56 + 0.06 * lift, -1.32],
+      handR: [0.30, 0.56 + 0.06 * lift, -1.46],
+      handL: [-0.30, 0.56 + 0.06 * lift, -1.46],
       face: { mood: lift > 0.6 ? "determined" : "sad", blink: blk, look: [0, 0.15] },
     };
   }
 
-  // S15 Godown Wipe + Sleeve Roll ("aasteen chadhata hai", f837..930)
+  // S15 Godown Wipe + Sleeve Roll ("aasteen chadhata hai", f837..930, fy=1.25)
   if (sh.id === "S15_godown_wipe") {
     const walkK = ramp(f, 837, 882);
     const roll = ramp(f, 882, 922);
     const hx = 0.0, hz = mix(-0.75, -0.08, walkK), turn = 0.08;
     const sw = Math.sin(f * 0.4) * (1 - walkK);
-    const feet = stanceFeet(hx, 0, hz, turn, 0.14);
+    const feet = stanceFeet(hx, fy, hz, turn, 0.14);
     feet.footR.p[2] += sw * 0.18;
     feet.footL.p[2] -= sw * 0.18;
     return {
-      hips: [hx, 0.87 + Math.abs(sw) * 0.02, hz],
+      hips: [hx, fy + 0.87 + Math.abs(sw) * 0.02, hz],
       turn,
       sleeveRoll: roll,
       breath: br,
       ...feet,
-      handR: charLocal(hx, hz, turn, 0.24 - 0.12 * roll, 0.96 + 0.18 * roll, 0.24),
-      handL: charLocal(hx, hz, turn, -0.24 + 0.12 * roll, 0.98 + 0.16 * roll, 0.24),
+      handR: charLocal(hx, hz, turn, 0.24 - 0.12 * roll, fy + 0.96 + 0.18 * roll, 0.24),
+      handL: charLocal(hx, hz, turn, -0.24 + 0.12 * roll, fy + 0.98 + 0.16 * roll, 0.24),
       face: { mood: "determined", blink: blk },
     };
   }
 
-  // S16a/b/c Quick Cuts BHUSA / BHUSI / KOYLA (f931..996) — face drops lower each cut!
+  // S16a/b/c Quick Cuts BHUSA / BHUSI / KOYLA (f931..996, fy=1.25) — face drops lower each cut!
   if (sh.id === "S16a_bhusa" || sh.id === "S16b_bhusi" || sh.id === "S16c_koyla") {
     const hx = sh.id === "S16a_bhusa" ? -2.4 : sh.id === "S16b_bhusi" ? 0.0 : 2.4;
     const bz = -2.30, bt = 0.06;
     const mood: ExprMood = sh.id === "S16a_bhusa" ? "worried" : "sad";
     const open = sh.id === "S16a_bhusa" ? 0.15 : sh.id === "S16b_bhusi" ? 0.42 : 0.78;
     return {
-      hips: [hx, 0.85, bz],
+      hips: [hx, fy + 0.85, bz],
       turn: bt,
       lean: [0.18, 0],
       breath: br,
       headPitch: 0.12,
-      ...stanceFeet(hx, 0, bz, bt, 0.14),
-      handR: charLocal(hx, bz, bt, 0.24, 0.88, 0.26),
-      handL: charLocal(hx, bz, bt, -0.24, 0.88, 0.26),
+      ...stanceFeet(hx, fy, bz, bt, 0.14),
+      handR: charLocal(hx, bz, bt, 0.24, fy + 0.88, 0.26),
+      handL: charLocal(hx, bz, bt, -0.24, fy + 0.88, 0.26),
       face: { mood, blink: blk, mouthOpen: open },
     };
   }
 
-  // S18 Insert Brush Sawdust (f1092..1127) & S19 CU Double Take + Smile (f1128..1166)
+  // S18 Insert Brush Sawdust (f1092..1127) & S19 CU Double Take + Smile (f1128..1166), fy=1.25
   if (sh.id === "S18_brush_bura" || sh.id === "S19_cu_smile") {
     const bk = ramp(f, 1094, 1122);
     const hx = sh.id === "S18_brush_bura" ? 9.85 : 10.45;
@@ -235,13 +235,14 @@ export function sethPoseLocal(F: number): CharPose3D {
     const turn = sh.id === "S18_brush_bura" ? 0.0 : -0.15;
     if (sh.id === "S18_brush_bura") {
       return {
-        hips: [hx, 0.82, hz],
+        hips: [hx, fy + 0.82, hz],
         turn,
         lean: [0.40, 0],
         breath: br,
-        ...stanceFeet(hx, 0, hz, turn, 0.16),
-        handR: [9.85 + 0.18 + bk * 0.48, 0.62, -1.04],
-        handL: [9.85 - 0.18 - bk * 0.48, 0.62, -1.04],
+        ...stanceFeet(hx, fy, hz, turn, 0.16),
+        // turn=0 means Seth's right is -X and left is +X -> uncrossed wide sweeping hands!
+        handR: [9.85 - 0.18 - bk * 0.42, fy + 0.62, -1.04],
+        handL: [9.85 + 0.18 + bk * 0.42, fy + 0.62, -1.04],
         face: { mood: "focus", blink: blk },
       };
     }
@@ -249,13 +250,13 @@ export function sethPoseLocal(F: number): CharPose3D {
     const rc = reactCurve(f, 1143);
     const mood: ExprMood = f < 1140 ? "focus" : f < 1150 ? "shock" : "proud";
     return {
-      hips: [hx, 0.88 - rc.crouch * 0.04, hz],
+      hips: [hx, fy + 0.88 - rc.crouch * 0.04, hz],
       turn,
       lean: [-0.04 * rc.pop, 0],
       breath: br,
-      ...stanceFeet(hx, 0, hz, turn, 0.14),
-      handR: charLocal(hx, hz, turn, 0.25, 1.05 + 0.15 * rc.pop, 0.24),
-      handL: charLocal(hx, hz, turn, -0.25, 0.92, 0.18),
+      ...stanceFeet(hx, fy, hz, turn, 0.14),
+      handR: charLocal(hx, hz, turn, 0.25, fy + 1.05 + 0.15 * rc.pop, 0.24),
+      handL: charLocal(hx, hz, turn, -0.25, fy + 0.92, 0.18),
       face: { mood, blink: blk },
     };
   }
@@ -390,30 +391,30 @@ export function activeCast3D(F: number): ActiveChar3D[] {
       });
     }
   } else if (sh.id === "S17_sawmill_track") {
-    // Mazdoor tossing golden sawdust waste & Seth watching closely beside sawmill
+    // Mazdoor tossing golden sawdust waste & Seth watching closely beside sawmill (fy=1.25)
     const mh = 7.95, mz = -0.85, mt = 1.25;
     const tk = ramp(f, 1005, 1060);
     const toss = Math.sin(tk * Math.PI);
     add(MAZDOOR, {
-      hips: [mh, 0.86, mz],
+      hips: [mh, fy + 0.86, mz],
       turn: mt,
       lean: [0.16 - toss * 0.22, 0],
       breath: br,
       sleeveRoll: 1,
-      ...stanceFeet(mh, 0, mz, mt, 0.14),
-      handR: charLocal(mh, mz, mt, 0.22, 0.98 + toss * 0.28, 0.28 + toss * 0.12),
-      handL: charLocal(mh, mz, mt, -0.22, 0.96 + toss * 0.24, 0.28 + toss * 0.12),
+      ...stanceFeet(mh, fy, mz, mt, 0.14),
+      handR: charLocal(mh, mz, mt, 0.22, fy + 0.98 + toss * 0.28, 0.28 + toss * 0.12),
+      handL: charLocal(mh, mz, mt, -0.22, fy + 0.96 + toss * 0.24, 0.28 + toss * 0.12),
       face: { mood: "focus", blink: blk },
     });
     const shx = 6.95, shz = -0.65, sht = 0.85;
     add(SETH, {
-      hips: [shx, 0.87, shz],
+      hips: [shx, fy + 0.87, shz],
       turn: sht,
       breath: br,
       sleeveRoll: 1,
-      ...stanceFeet(shx, 0, shz, sht, 0.14),
-      handR: charLocal(shx, shz, sht, 0.26, 0.96, 0.24),
-      handL: charLocal(shx, shz, sht, -0.26, 0.92, 0.18),
+      ...stanceFeet(shx, fy, shz, sht, 0.14),
+      handR: charLocal(shx, shz, sht, 0.26, fy + 0.96, 0.24),
+      handL: charLocal(shx, shz, sht, -0.26, fy + 0.92, 0.18),
       face: { mood: f > 1055 ? "smirk" : "worried", blink: blk },
     });
   } else if (sh.id === "S20_belcha_load") {

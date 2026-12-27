@@ -289,12 +289,14 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
       f.color.copy(cFog); f.near = A.fog[0]; f.far = A.fog[1];
 
       if (sky) {
+        sky.dome.position.copy(cam.position);
         sky.set(
           { url: urlOf(A.hdr), sunDir: sun, bg, tint: new THREE.Color("#ffffff") },
           { url: urlOf(hdrB), sunDir: sun, bg, tint: new THREE.Color("#ffffff") },
           mixK,
         );
       }
+      domeOverlay.position.copy(cam.position);
 
       halo.visible = haloA > 0.15;
       halo.position.copy(cam.position).addScaledVector(sun, 600);

@@ -42,7 +42,7 @@ export const PLACE_FLOOR_Y: Record<PlaceKey, number> = {
   frozen_pond: 0.0,
   hot_island: 1.25,
   jail_night: 0.0,
-  godown_sawmill: 0.0,
+  godown_sawmill: 1.25,
   voyage_hull: 1.25,
   calcutta_ghat: 1.25,
 };
@@ -267,13 +267,14 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   const jail = buildJailCell(51);
   g3.add(jail.group);
 
-  // ==================== 5. GODOWN_SAWMILL (x=800, floorY=0.0) ====================
+  // ==================== 5. GODOWN_SAWMILL (x=800, floorY=1.25 so ocean waves at y<=0.43 never poke through floor!) ====================
   const g4 = mk("godown_sawmill");
+  g4.position.y = 1.25;
   const g4Ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(76, 76),
+    new THREE.BoxGeometry(76, 1.5, 76),
     new THREE.MeshStandardMaterial({ map: masonryPair("cobble", "#8f8374", 41, [10, 10]).map, roughness: 0.92 }),
   );
-  g4Ground.rotation.x = -Math.PI / 2; g4Ground.receiveShadow = true;
+  g4Ground.position.y = -0.75; g4Ground.receiveShadow = true;
   g4.add(g4Ground);
 
   // Inland Timber Compound Fence + Stacked Pine Lumber behind sawmill so ocean NEVER leaks into godown shots!
@@ -395,9 +396,9 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   shark.group.rotation.y = Math.PI / 2;
   g5.add(shark.group);
 
-  // Ship Deck Drip Scene (S23: overhead cargo boombeam safely ABOVE Seth's head at y=3.68, dripping onto deck!)
+  // Ship Deck Drip Scene (S23: overhead cargo boombeam safely ABOVE Seth's head at y=4.05, dripping onto deck!)
   const dripBeam = new THREE.Mesh(roundedBox(2.2, 0.16, 0.22, 0.02), paintedWood({ base: "#6e4624", width: 0.12, seed: 57 }));
-  dripBeam.position.set(1.15, 3.68, -3.55); dripBeam.castShadow = true;
+  dripBeam.position.set(1.15, 4.05, -3.55); dripBeam.castShadow = true;
   const deckDripPuddle = buildMeltPuddle();
   deckDripPuddle.position.set(1.15, 1.362, -3.55);
   deckDripPuddle.scale.setScalar(0.55);
@@ -408,14 +409,14 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   for (let i = 0; i < 6; i++) {
     const dr = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), mDrop);
     dr.scale.set(0.75, 1.6, 0.75);
-    dr.position.set(0.60 + i * 0.22, 3.45 - (i % 3) * 0.28, -3.55);
+    dr.position.set(0.60 + i * 0.22, 3.85 - (i % 3) * 0.35, -3.55);
     g5.add(dr);
     deckDrips.push(dr);
   }
 
-  // INSULATED CUTAWAY SHIP HOLD (Open +Z cross-section ending at localZ=+1.6 / world z=-14.9 so camera NEVER clips inside!)
+  // INSULATED CUTAWAY SHIP HOLD (Moved to x=+26, z=-16.5 so S20/S21/S22/S23 NEVER see it behind shipV/shipDock!)
   const gCut = new THREE.Group();
-  gCut.position.set(0, 1.25, -16.5);
+  gCut.position.set(26, 1.25, -16.5);
   const mCutWall = paintedWood({ base: "#3d281a", width: 0.22, grain: 1.2, seed: 59 });
   const mCutRoom = new Builder();
   // Enclosed 12x9x6m cutaway showcase hold: floor, ceiling, back wall; wood+sawdust strata end cleanly at localZ = +1.5 (world z = -15.0)

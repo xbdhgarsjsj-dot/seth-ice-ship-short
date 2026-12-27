@@ -229,53 +229,53 @@ export function camLocal(F: number): CamLocal {
       ]);
 
     case "S15_godown_wipe":
-      // Travel-wipe behind doorway timber post into godown courtyard -> Seth rolls up sleeves!
+      // Travel-wipe behind doorway timber post into godown courtyard (floorY=1.25) -> Seth rolls up sleeves!
       return seg(f, [
-        { f: 837, pos: [1.62, 1.40, 2.55], target: [0.15, 1.36, -0.15], fov: 86, roll: 0 },
-        { f: 870, pos: [0.35, 1.38, 2.05], target: [0.0, 1.35, -0.15], fov: 84, roll: 0 },
-        { f: 930, pos: [-0.05, 1.36, 1.48], target: [0.0, 1.34, -0.15], fov: 80, roll: 0 },
+        { f: 837, pos: [1.62, 2.65, 2.55], target: [0.15, 2.61, -0.15], fov: 86, roll: 0 },
+        { f: 870, pos: [0.35, 2.63, 2.05], target: [0.0, 2.60, -0.15], fov: 84, roll: 0 },
+        { f: 930, pos: [-0.05, 2.61, 1.48], target: [0.0, 2.59, -0.15], fov: 80, roll: 0 },
       ]);
 
     case "S16a_bhusa":
-      // Quick Cut 1: BHUSA crate & small wet ice
+      // Quick Cut 1: BHUSA crate & small wet ice (floorY=1.25)
       return seg(f, [
-        { f: 931, pos: [-2.25, 1.35, 0.35], target: [-2.40, 0.92, -1.55], fov: 84, roll: -2 },
-        { f: 947, pos: [-2.30, 1.28, 0.12], target: [-2.40, 0.92, -1.55], fov: 80, roll: 0 },
+        { f: 931, pos: [-2.25, 2.60, 0.35], target: [-2.40, 2.17, -1.55], fov: 84, roll: -2 },
+        { f: 947, pos: [-2.30, 2.53, 0.12], target: [-2.40, 2.17, -1.55], fov: 80, roll: 0 },
       ]);
 
     case "S16b_bhusi":
-      // Quick Cut 2: BHUSI crate & smaller ice
+      // Quick Cut 2: BHUSI crate & smaller ice (floorY=1.25)
       return seg(f, [
-        { f: 948, pos: [0.15, 1.35, 0.35], target: [0.0, 0.92, -1.55], fov: 84, roll: 2 },
-        { f: 970, pos: [0.05, 1.28, 0.10], target: [0.0, 0.92, -1.55], fov: 80, roll: 0 },
+        { f: 948, pos: [0.15, 2.60, 0.35], target: [0.0, 2.17, -1.55], fov: 84, roll: 2 },
+        { f: 970, pos: [0.05, 2.53, 0.10], target: [0.0, 2.17, -1.55], fov: 80, roll: 0 },
       ]);
 
     case "S16c_koyla":
-      // Quick Cut 3: KOYLA crate & tiny melted nub + long hung jaw
+      // Quick Cut 3: KOYLA crate & tiny melted nub + long hung jaw (floorY=1.25)
       return seg(f, [
-        { f: 971, pos: [2.55, 1.35, 0.35], target: [2.40, 0.92, -1.55], fov: 84, roll: -2 },
-        { f: 996, pos: [2.42, 1.26, 0.08], target: [2.40, 0.95, -1.55], fov: 78, roll: 0 },
+        { f: 971, pos: [2.55, 2.60, 0.35], target: [2.40, 2.17, -1.55], fov: 84, roll: -2 },
+        { f: 996, pos: [2.42, 2.51, 0.08], target: [2.40, 2.20, -1.55], fov: 78, roll: 0 },
       ]);
 
     case "S17_sawmill_track":
-      // Side tracking across spinning circular sawmill blade -> sawdust waste throw!
+      // Side tracking across spinning circular sawmill blade -> sawdust waste throw (floorY=1.25)!
       return seg(f, [
-        { f: 997, pos: [6.45, 1.55, 2.25], target: [7.65, 1.05, -1.35], fov: 88, roll: 0 },
-        { f: 1091, pos: [9.85, 1.48, 2.05], target: [9.85, 0.85, -1.05], fov: 84, roll: 0 },
+        { f: 997, pos: [6.45, 2.80, 2.25], target: [7.65, 2.30, -1.35], fov: 88, roll: 0 },
+        { f: 1091, pos: [9.85, 2.73, 2.05], target: [9.85, 2.10, -1.05], fov: 84, roll: 0 },
       ]);
 
     case "S18_brush_bura":
-      // Elevated 3/4 view over low sawdust mound showing both hands clearly sweeping aside bura off solid gleaming ice chunk!
+      // Elevated 3/4 view over low sawdust mound showing both hands sweeping aside bura off solid gleaming ice chunk!
       return seg(f, [
-        { f: 1092, pos: [9.85, 1.58, 0.62], target: [9.85, 0.72, -1.05], fov: 82, roll: 0 },
-        { f: 1127, pos: [9.85, 1.38, 0.12], target: [9.85, 0.72, -1.05], fov: 78, roll: 0 },
+        { f: 1092, pos: [9.85, 2.83, 0.62], target: [9.85, 1.97, -1.05], fov: 82, roll: 0 },
+        { f: 1127, pos: [9.85, 2.63, 0.12], target: [9.85, 1.97, -1.05], fov: 78, roll: 0 },
       ]);
 
     case "S19_cu_smile":
-      // Face CU Hold: Seth double take + BIG proud smile!
+      // Face CU Hold (floorY=1.25): Seth double take + BIG proud smile!
       return seg(f, [
-        { f: 1128, pos: [10.35, 1.52, 0.45], target: [10.45, 1.54, -0.55], fov: 74, roll: 0 },
-        { f: 1166, pos: [10.38, 1.54, 0.30], target: [10.45, 1.54, -0.55], fov: 74, roll: 0 },
+        { f: 1128, pos: [10.35, 2.77, 0.45], target: [10.45, 2.79, -0.55], fov: 74, roll: 0 },
+        { f: 1166, pos: [10.38, 2.79, 0.30], target: [10.45, 2.79, -0.55], fov: 74, roll: 0 },
       ]);
 
     case "S20_belcha_load":
@@ -300,18 +300,18 @@ export function camLocal(F: number): CamLocal {
       ]);
 
     case "S23_deck_drip":
-      // Clear unobstructed MS on ship deck: sparkling water drops falling between lens & recoiling Seth!
+      // Inside ship deck rail (z <= -2.55) so rail NEVER blocks frame: sparkling water drops falling beside recoiling Seth!
       return seg(f, [
-        { f: 1375, pos: [2.15, 2.38, -1.95], target: [1.15, 2.22, -4.05], fov: 84, roll: 2 },
-        { f: 1431, pos: [2.02, 2.34, -2.25], target: [1.15, 2.22, -4.05], fov: 80, roll: -2 },
+        { f: 1375, pos: [1.95, 2.38, -2.52], target: [1.05, 2.22, -4.05], fov: 84, roll: 2 },
+        { f: 1431, pos: [1.85, 2.34, -2.78], target: [1.05, 2.22, -4.05], fov: 80, roll: -2 },
       ]);
 
     case "S24_cutaway_heat":
-      // Cross-section framing Fiery RED Heat Arrows (left) -> Golden Sawdust & Air Bubbles (center) -> Solid 180T Ice Wall (right)!
+      // Cross-section at x=+26 framing Fiery RED Heat Arrows (left) -> Golden Sawdust & Air Bubbles (center) -> 180T Ice Wall (right)!
       return seg(f, [
-        { f: 1432, pos: [-2.85, 3.05, -10.8], target: [-1.95, 2.90, -16.5], fov: 92, roll: 0 },
-        { f: 1485, pos: [-2.62, 2.98, -11.9], target: [-1.85, 2.90, -17.0], fov: 90, roll: -2 },
-        { f: 1538, pos: [-2.38, 2.94, -12.9], target: [-1.72, 2.90, -17.5], fov: 88, roll: 1 },
+        { f: 1432, pos: [26 - 2.85, 3.05, -10.8], target: [26 - 1.95, 2.90, -16.5], fov: 92, roll: 0 },
+        { f: 1485, pos: [26 - 2.62, 2.98, -11.9], target: [26 - 1.85, 2.90, -17.0], fov: 90, roll: -2 },
+        { f: 1538, pos: [26 - 2.38, 2.94, -12.9], target: [26 - 1.72, 2.90, -17.5], fov: 88, roll: 1 },
       ]);
 
     case "S25_cal_door":
