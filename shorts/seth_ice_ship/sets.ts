@@ -248,12 +248,17 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
       roughnessMap: sandP.roughnessMap, roughness: 0.92,
     }),
   );
-  beachMesh.position.set(-2.5, 0.85, -8.5); beachMesh.receiveShadow = true;
+  beachMesh.position.set(-2.5, 0.78, -8.5); beachMesh.receiveShadow = true;
   g2.add(beachMesh);
 
-  for (const [px, pz, ph, ps] of [[-4.8, -3.2, 6.2, 1], [4.6, -2.8, 5.8, 2], [-7.5, -6.4, 6.8, 3], [6.4, -7.2, 6.4, 4]] as const) {
+  for (const [px, pz, ph, ps, py] of [
+    [-4.8, -3.2, 6.2, 1, 1.25],
+    [4.6, -2.8, 5.8, 2, 1.25],
+    [-7.5, -6.4, 6.8, 3, 1.18],
+    [6.4, -7.2, 6.4, 4, 1.18],
+  ] as const) {
     const p = buildPalmTree(ph, ps);
-    p.position.set(px, 1.25, pz);
+    p.position.set(px, py, pz);
     g2.add(p);
   }
   const hut2 = buildDockBuilding({ w: 4.4, h: 2.9, d: 3.4, wallCol: "#e8caa0", roofCol: "#b85c2c", seed: 33 });
@@ -460,14 +465,14 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   shark.group.rotation.y = Math.PI / 2;
   g5.add(shark.group);
 
-  // Ship Deck Drip Scene (S23: overhead cargo boombeam safely ABOVE Seth's head at y=4.05, dripping onto deck!)
+  // Ship Deck Drip Scene (S23: parented inside shipV.group so puddle & drops rock synchronously with deck!)
   const dripBeam = new THREE.Mesh(roundedBox(2.2, 0.16, 0.22, 0.02), woodMat("#6e4624", 57, { rows: 4 }));
-  dripBeam.position.set(1.15, 4.05, -3.55); dripBeam.castShadow = true;
+  dripBeam.position.set(0.95, 4.05, 0.85); dripBeam.castShadow = true;
   const deckDripPuddle = buildMeltPuddle(57, 0.78);
-  deckDripPuddle.mesh.position.set(1.15, 1.360, -3.55);
+  deckDripPuddle.mesh.position.set(0.95, 1.372, 0.85);
   deckDripPuddle.mesh.scale.setScalar(0.55);
   puddleRipples.push(deckDripPuddle.updateRipple);
-  g5.add(dripBeam, deckDripPuddle.mesh);
+  shipV.group.add(dripBeam, deckDripPuddle.mesh);
 
   const mDrop = new THREE.MeshPhysicalMaterial({
     color: "#99e4ff", roughness: 0.05, transmission: 0.65, ior: 1.33, clearcoat: 1.0,
@@ -477,8 +482,8 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   for (let i = 0; i < 6; i++) {
     const dr = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 10), mDrop);
     dr.scale.set(0.75, 1.6, 0.75);
-    dr.position.set(0.60 + i * 0.22, 3.85 - (i % 3) * 0.35, -3.55);
-    g5.add(dr);
+    dr.position.set(0.40 + i * 0.22, 3.85 - (i % 3) * 0.35, 0.85);
+    shipV.group.add(dr);
     deckDrips.push(dr);
   }
 
