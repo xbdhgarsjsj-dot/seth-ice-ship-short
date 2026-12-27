@@ -43,9 +43,9 @@ export const MOODS: Record<MoodKey, MoodDef> = {
     skyTop: "#2f6db8", horizon: "#cde2f7",
   },
   pond_dawn: {
-    hdr: "sky/spruit_sunrise_2k.hdr",
+    hdr: "sky/kloppenheim_06_puresky_2k.hdr",
     sun: [-0.45, 0.34, -0.82],
-    strength: 2.7, fill: 0.86, rim: 1.15, rimCol: "#b5d6ff", env: 1.05, bg: 0.96,
+    strength: 2.7, fill: 0.86, rim: 1.15, rimCol: "#b5d6ff", env: 1.02, bg: 0.96,
     warm: "#ffdfb0", skyCol: "#8caee6", groundCol: "#c2d4e8", soft: 2.4,
     fogExp: 0.0058, fogColor: "#d6dff0", halo: 1.1,
     skyTop: "#426ba8", horizon: "#ffe2c2",
@@ -75,15 +75,15 @@ export const MOODS: Record<MoodKey, MoodDef> = {
     skyTop: "#306eb8", horizon: "#dbe7f5",
   },
   voyage_cycle: {
-    hdr: "sky/spruit_sunrise_2k.hdr",
+    hdr: "sky/kloppenheim_06_puresky_2k.hdr",
     sun: [0.5, 0.6, -0.6],
-    strength: 2.95, fill: 0.82, rim: 1.15, rimCol: "#b8daff", env: 1.05, bg: 0.98,
+    strength: 2.95, fill: 0.82, rim: 1.15, rimCol: "#b8daff", env: 1.02, bg: 0.98,
     warm: "#ffdfaa", skyCol: "#6b9be0", groundCol: "#527aa3", soft: 2.2,
     fogExp: 0.0042, fogColor: "#b8d2ec", halo: 1.05,
     skyTop: "#275c9e", horizon: "#f5d7b0",
   },
   cutaway_hold: {
-    hdr: "sky/spruit_sunrise_2k.hdr",
+    hdr: "sky/kloppenheim_06_puresky_2k.hdr",
     sun: [0.35, 0.65, 0.66],
     strength: 2.35, fill: 1.05, rim: 1.10, rimCol: "#82dcff", env: 1.0, bg: 0.45,
     warm: "#ffd596", skyCol: "#6c8cc4", groundCol: "#705336", soft: 2.4,
@@ -91,9 +91,9 @@ export const MOODS: Record<MoodKey, MoodDef> = {
     skyTop: "#2b2019", horizon: "#4f3728",
   },
   calcutta_sunset: {
-    hdr: "sky/spruit_sunrise_2k.hdr",
+    hdr: "sky/kloppenheim_06_puresky_2k.hdr",
     sun: [-0.62, 0.28, -0.73],
-    strength: 2.85, fill: 0.90, rim: 1.25, rimCol: "#b6d8ff", env: 1.12, bg: 0.95,
+    strength: 2.85, fill: 0.90, rim: 1.25, rimCol: "#b6d8ff", env: 1.10, bg: 0.90,
     warm: "#ffb868", skyCol: "#7a98d4", groundCol: "#a87a56", soft: 2.4,
     fogExp: 0.0055, fogColor: "#f0c292", halo: 1.2,
     skyTop: "#4d5994", horizon: "#ffbe7a",
@@ -206,7 +206,6 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
   let sky: SkyBlend | null = null;
   const uniqueHdrs = [
     "sky/kloppenheim_06_puresky_2k.hdr",
-    "sky/spruit_sunrise_2k.hdr",
     "sky/rogland_moonlit_night_2k.hdr",
   ];
 
@@ -248,7 +247,7 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
         cFog.lerp(new THREE.Color("#f2a46b"), k);
         cRim.lerp(new THREE.Color("#ffbe88"), k * 0.6);
         strength = A.strength * (1 - 0.16 * k);
-        hdrB = "sky/spruit_sunrise_2k.hdr";
+        hdrB = "sky/kloppenheim_06_puresky_2k.hdr";
         mixK = k * 0.85;
       } else if (mood === "jail_night" && (opts.dawnMix ?? 0) > 0.001) {
         const k = Math.min(1, opts.dawnMix!);
@@ -259,7 +258,7 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
         cFog.lerp(new THREE.Color("#b39678"), k);
         strength = 1.85 + 1.1 * k;
         bg = 0.78 + 0.20 * k;
-        hdrB = "sky/spruit_sunrise_2k.hdr";
+        hdrB = "sky/kloppenheim_06_puresky_2k.hdr";
         mixK = k;
       } else if (mood === "voyage_cycle" && opts.celestialPhase !== undefined) {
         const ph = opts.celestialPhase;
@@ -307,11 +306,18 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
       f.color.copy(cFog);
       f.density = density;
 
+      const skyTint = new THREE.Color("#ffffff");
+      if (mood === "calcutta_sunset") skyTint.set("#ffbe88");
+      else if (mood === "pond_dawn") skyTint.set("#ffe4c8");
+      else if (mood === "island_sun" && (opts.sunsetMix ?? 0) > 0.05) {
+        skyTint.lerp(new THREE.Color("#ffba80"), Math.min(1, opts.sunsetMix!));
+      }
+
       if (sky) {
         sky.dome.position.copy(cam.position);
         sky.set(
-          { url: urlOf(A.hdr), sunDir: sun, bg, tint: new THREE.Color("#ffffff") },
-          { url: urlOf(hdrB), sunDir: sun, bg, tint: new THREE.Color("#ffffff") },
+          { url: urlOf(A.hdr), sunDir: sun, bg, tint: skyTint },
+          { url: urlOf(hdrB), sunDir: sun, bg, tint: skyTint },
           mixK,
         );
       }
@@ -325,7 +331,8 @@ export function mountSethLights(scene: THREE.Scene, gl: THREE.WebGLRenderer): Se
 
       skyDomeMat.uniforms.uTop.value.copy(cTop);
       skyDomeMat.uniforms.uHor.value.copy(cHor);
-      skyDomeMat.uniforms.uAlpha.value = mood === "cutaway_hold" || mood === "jail_night" ? 0.65 : 0.36;
+      const isWarmSky = mood === "calcutta_sunset" || mood === "pond_dawn" || (mood === "island_sun" && (opts.sunsetMix ?? 0) > 0.15);
+      skyDomeMat.uniforms.uAlpha.value = mood === "cutaway_hold" || mood === "jail_night" ? 0.65 : isWarmSky ? 0.56 : 0.36;
 
       return { sun, sunCol: light.sun.color.clone() };
     },

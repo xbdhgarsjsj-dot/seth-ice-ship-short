@@ -665,15 +665,19 @@ export function buildIslandDog(seed = 19): IslandDog {
   body.add(tail);
 
   const legs: THREE.Group[] = [];
+  // Matte soft solid fur tone on slender cylinder legs so cylinder UVs never stretch!
+  const mLegFur = onceMat(`dogLeg_${seed}`, () => new THREE.MeshStandardMaterial({
+    color: "#ce9252", roughness: 0.90, metalness: 0.0,
+  }));
   for (const [lx, lz] of [[-0.082, 0.165], [0.082, 0.165], [-0.082, -0.165], [0.082, -0.165]] as const) {
     const lg = new THREE.Group();
     lg.position.set(lx, 0.275, lz);
     // Smooth shoulder/hip haunch blending cleanly into torso flank
     const haunch = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), mFur);
     haunch.scale.set(0.9, 1.1, 1.1);
-    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.225, 8, 12), mFur);
+    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.225, 8, 12), mLegFur);
     mesh.position.y = -0.13; mesh.castShadow = true;
-    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 10), mFur);
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 10), mMuzzle);
     paw.scale.set(0.96, 0.62, 1.28);
     paw.position.set(0, -0.255, 0.018);
     lg.add(haunch, mesh, paw);

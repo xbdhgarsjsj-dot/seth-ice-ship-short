@@ -486,14 +486,15 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
   const gCut = new THREE.Group();
   gCut.position.set(26, 1.25, -16.5);
   const mCutWall = woodMat("#3d281a", 59, { rows: 6, rep: [2, 2], roughness: 0.78 });
-  const mHullVert = woodMat("#8a4224", 61, { rows: 3, rep: [1, 4], roughness: 0.74 });
-  const mHoldVert = woodMat("#4c3220", 62, { rows: 3, rep: [1, 4], roughness: 0.80 });
+  // Vertical cut-timber cross-sections with subtle 1-row grain so thin upright posts never look like square bricks!
+  const mHullVert = woodMat("#8a4224", 61, { rows: 1, rep: [0.22, 1.0], roughness: 0.74 });
+  const mHoldVert = woodMat("#4c3220", 62, { rows: 1, rep: [0.22, 1.0], roughness: 0.80 });
   const mCutRoom = new Builder();
   // Enclosed 12x9x6m cutaway showcase hold: floor, ceiling, back wall; wood+sawdust strata end cleanly at localZ = +1.5 (world z = -15.0)
   mCutRoom.box(12, 0.25, 9, mCutWall, 0, -0.12, -1.2, 0);
   mCutRoom.box(12, 0.25, 9, mCutWall, 0, 5.8, -1.2, 0);
   mCutRoom.box(12, 6, 0.25, mCutWall, 0, 2.85, -4.4, 0);
-  // Outer sun-baked hull plank on left (longitudinal vertical wood planks!)
+  // Outer sun-baked hull plank on left (continuous vertical grain!)
   mCutRoom.box(0.28, 4.6, 5.7, mHullVert, -3.2, 2.3, -1.35, 0.02);
   // Thick 18-inch sawdust insulation wall cavity (x = -3.0..-1.44, z = -4.2..+1.5)
   mCutRoom.box(1.55, 4.2, 5.6, mSawDust, -2.22, 2.1, -1.35, 0.02);
@@ -507,24 +508,24 @@ export function buildAllSethSets(root: THREE.Group): SethSets {
     ib.group.position.set(0.55, iy * 0.96, iz * 1.18 - 0.6);
     gCut.add(ib.group);
   }
-  // Delicate glossy micro air-pocket voids nested neatly inside sawdust insulation depth (zero giant pastel balls!)
+  // Delicate glossy air-pocket voids nested right on cutaway front section (`z = 1.47`) to clearly show insulation pockets
   const cAirMat = new THREE.MeshPhysicalMaterial({
-    color: "#a8f2ff", transmission: 0.72, roughness: 0.08, ior: 1.08, clearcoat: 1.0,
-    emissive: "#2fc4ff", emissiveIntensity: 0.24, envMapIntensity: 1.8, transparent: true, opacity: 0.88,
+    color: "#8ceeff", transmission: 0.55, roughness: 0.12, ior: 1.08, clearcoat: 1.0,
+    emissive: "#22b8ff", emissiveIntensity: 0.62, envMapIntensity: 1.8, transparent: true, opacity: 0.88,
   });
-  for (let i = 0; i < 36; i++) {
-    const r = 0.055 + (i % 4) * 0.016;
+  for (let i = 0; i < 20; i++) {
+    const r = 0.065 + (i % 4) * 0.018;
     const b = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), cAirMat);
-    const col = ((i * 7) % 5) - 2;
-    const row = i % 7;
-    b.position.set(-2.22 + col * 0.28, 0.42 + row * 0.56 + (i % 2) * 0.14, 1.44 - ((i * 3) % 5) * 0.22);
-    b.scale.set(1.0, 1.0, 0.55);
+    const col = ((i * 3) % 4) - 1.5;
+    const row = Math.floor(i / 4);
+    b.position.set(-2.22 + col * 0.34, 0.55 + row * 0.72 + (i % 2) * 0.18, 1.46);
+    b.scale.set(1.0, 1.0, 0.45);
     gCut.add(b);
   }
 
   // Animated fiery Heat Wave Arrows darting clearly on left (-X) toward heated outer hull & bouncing back!
   const mHeat = new THREE.MeshStandardMaterial({
-    color: "#ff5818", emissive: "#e82200", emissiveIntensity: 1.35, roughness: 0.24,
+    color: "#ff4808", emissive: "#ff2400", emissiveIntensity: 1.85, roughness: 0.22,
   });
   const heatWaves: THREE.Group[] = [];
   for (let i = 0; i < 10; i++) {

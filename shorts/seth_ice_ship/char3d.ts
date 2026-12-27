@@ -225,18 +225,18 @@ function kurtaTorsoGeo(scale: number, seed: number): THREE.BufferGeometry {
 }
 
 function vestTorsoGeo(scale: number): THREE.BufferGeometry {
-  return onceGeo(`vest3d_${scale.toFixed(2)}`, () => {
+  return onceGeo(`vest3d_v2_${scale.toFixed(2)}`, () => {
     const pts: THREE.Vector2[] = [
-      new THREE.Vector2(0.178 * scale, 0.03 * scale),
-      new THREE.Vector2(0.164 * scale, 0.18 * scale),
-      new THREE.Vector2(0.192 * scale, 0.40 * scale),
-      new THREE.Vector2(0.184 * scale, 0.505 * scale),
-      new THREE.Vector2(0.105 * scale, 0.545 * scale),
+      new THREE.Vector2(0.194 * scale, 0.03 * scale),
+      new THREE.Vector2(0.180 * scale, 0.18 * scale),
+      new THREE.Vector2(0.204 * scale, 0.40 * scale),
+      new THREE.Vector2(0.196 * scale, 0.505 * scale),
+      new THREE.Vector2(0.116 * scale, 0.545 * scale),
     ];
-    const g = new THREE.LatheGeometry(pts, 26, 0.36, Math.PI * 2 - 0.72);
+    const g = new THREE.LatheGeometry(pts, 28, 0.36, Math.PI * 2 - 0.72);
     const p = g.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) {
-      p.setXYZ(i, p.getX(i) * 1.04, p.getY(i), p.getZ(i) * 0.76);
+      p.setXYZ(i, p.getX(i) * 1.06, p.getY(i), p.getZ(i) * 0.79);
     }
     g.computeVertexNormals();
     return g;
@@ -394,7 +394,8 @@ function buildHead3D(
     g.add(lid);
 
     const brow = new THREE.Mesh(onceGeo("browGeo", () => new THREE.CapsuleGeometry(0.0065, 0.034, 4, 8)), mBrow);
-    brow.position.set(ex, ey + (0.034 + (side < 0 ? browL : browR)) * s, ez + 0.014 * s);
+    const brOff = Math.min(0.015, Math.max(-0.016, side < 0 ? browL : browR));
+    brow.position.set(ex, ey + (0.028 + brOff) * s, ez + 0.014 * s);
     brow.rotation.z = Math.PI / 2 + (side < 0 ? browAngL : browAngR) + (face.browTilt ?? 0);
     brow.scale.set(s * browThick, s, s);
     brow.castShadow = true;
@@ -495,13 +496,13 @@ function buildHead3D(
       roughnessMap: pPair.roughnessMap, roughness: sty.clothRough ?? 0.86, metalness: 0.0,
     }));
     const crown = new THREE.Mesh(onceGeo("pagdiCrown", () => new THREE.SphereGeometry(0.146, 22, 16)), mPagdi);
-    crown.position.set(0, 0.068 * s, -0.008 * s);
+    crown.position.set(0, 0.074 * s, -0.008 * s);
     crown.scale.set(1.02 * s, 0.76 * s, 1.04 * s);
     crown.castShadow = true;
     g.add(crown);
     for (let i = 0; i < 4; i++) {
       const coil = new THREE.Mesh(onceGeo(`pagdiCoil_${i}`, () => new THREE.TorusGeometry(0.138 - i * 0.008, 0.030, 10, 28)), mPagdi);
-      coil.position.set(0, (0.042 + i * 0.028) * s, -0.006 * s);
+      coil.position.set(0, (0.050 + i * 0.028) * s, -0.006 * s);
       coil.rotation.set(Math.PI / 2 + (i % 2 ? 0.14 : -0.14), (i - 1.5) * 0.12, 0);
       coil.scale.set(1.0 * s, 1.04 * s, 0.92 * s);
       coil.castShadow = true;
