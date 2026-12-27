@@ -62,7 +62,7 @@ jobs:
   render-shard:
     if: github.event.inputs.mode == 'full'
     runs-on: ubuntu-latest
-    timeout-minutes: 28
+    timeout-minutes: 55
     env:
       GH_TOKEN: ${{ github.token }}
     strategy:
@@ -137,11 +137,16 @@ jobs:
 
           npx remotion render /tmp/bundle_seth SethIceShip /tmp/raw_cap_${PAD}.mp4 \
             --frames=${RSTART}-${END} --scale=1.0 --codec=h264 --crf=16 --pixel-format=yuv420p \
-            --gl=swangle --concurrency=1 --timeout=240000 --muted --log=error
+            --gl=swangle --concurrency=1 --timeout=240000 --muted --log=error &
+          PID_CAP=$!
 
           npx remotion render /tmp/bundle_seth SethIceShipNoCaptions /tmp/raw_nocap_${PAD}.mp4 \
             --frames=${RSTART}-${END} --scale=1.0 --codec=h264 --crf=16 --pixel-format=yuv420p \
-            --gl=swangle --concurrency=1 --timeout=240000 --muted --log=error
+            --gl=swangle --concurrency=1 --timeout=240000 --muted --log=error &
+          PID_NOCAP=$!
+
+          wait "$PID_CAP"
+          wait "$PID_NOCAP"
 
           if [ "$DROP" -gt 0 ]; then
             ffmpeg -y -v error -i /tmp/raw_cap_${PAD}.mp4 \
